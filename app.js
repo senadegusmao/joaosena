@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id), root = document.documentElement;
-const N = PROJECTS.length, RAD = Math.PI / 180, SPAN = 136;
+const N = PROJECTS.length, RAD = Math.PI / 180, SPAN = 160;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -31,7 +31,7 @@ let base = 0, mx = 0, my = 0, drift = true;
 
 const cards = PROJECTS.map((p, i) => ({
   p, i, o: spring(0, 9.5), h: spring(0, 9.5), pos: spring(0, 9), fade: spring(1, 14), lit: spring(0, 12), intro: spring(0, 3.2),
-  slides: p.imgs.map(n => ({ n, ar: WIDE_SET.has(n) ? WIDE : PORTRAIT, tex: null, hi: null, hiBusy: false, rank: 0, busy: null, in: spring(0, 9) })),
+  slides: p.imgs.map(n => ({ n, ar: ratio(n), tex: null, hi: null, hiBusy: false, rank: 0, busy: null, in: spring(0, 9) })),
   k: 0, hk: 0, swap: 0, C: [0, 0, -1], U: [0, 0, 0], V: [0, 0, 0], a: 0, w: 1, hh: 1, ghost: null,
 }));
 const lead = c => c.slides[0].ar;
@@ -105,7 +105,7 @@ function sharpen() {
   sharpT = setTimeout(async () => {
     const c = cards[cur]; if (!c) return; const s = c.slides[c.k], here = () => cards[cur] === c && c.slides[c.k] === s;
     c.slides.forEach((x, k) => { if (Math.abs(k - c.k) > 1) drop(x); });
-    if (s.hi || s.hiBusy || heroRect(s.ar).w * dpr < (s.ar > 1 ? 1600 : 1400) * 1.08) return;
+    if (s.n >= 39 || s.hi || s.hiBusy || heroRect(s.ar).w * dpr < (s.ar > 1 ? 1600 : 1400) * 1.08) return;
     s.hiBusy = true;
     try {
       const b = await fetchImg(file(s.n, BIG.has(s.n) ? 'l' : 'x'));
@@ -113,8 +113,15 @@ function sharpen() {
     } catch {} finally { s.hiBusy = false; }
   }, 650);
 }
-function trim() { // solta da GPU as imagens de projetos fechados; as 8 da home ficam
-  for (const c of cards) if (c.i !== cur && c.h.x < .01) c.slides.forEach((s, k) => { drop(s); if (k && s.tex) { gl.deleteTexture(s.tex); s.tex = null; s.rank = 0; set(s.in, 0); } });
+const free = s => { drop(s); if (s.tex) { gl.deleteTexture(s.tex); s.tex = null; s.rank = 0; set(s.in, 0); } };
+// só as vizinhas da imagem aberta ficam na GPU; as distantes voltam do cache quando se chega perto
+function around(c) {
+  const near = [0, 1, -1, 2, -2].map(d => c.slides[c.k + d]).filter(Boolean);
+  c.slides.forEach((s, k) => { if (k && Math.abs(k - c.k) > 4) free(s); });
+  near.reduce((q, s) => q.then(() => cards[cur] === c && loadSlide(s)), Promise.resolve());
+}
+function trim() { // solta da GPU as imagens de projetos fechados; as capas da home ficam
+  for (const c of cards) if (c.i !== cur && c.h.x < .01) c.slides.forEach((s, k) => k ? free(s) : drop(s));
 }
 
 /* ---------- layout ---------- */
@@ -126,7 +133,7 @@ function resize() {
   P = Math.max(W * .56, H * .42);
   unit = Math.sqrt(W * H) * (W < 700 ? 1.5 : 1.16);
   top0 = W < 700 ? 16 : 24; gap = W < 700 ? 5 : 7;
-  tw = Math.max(clamp(W * .044, 0, 72), Math.min(44, (W - 32 - 6 * gap) / 7));
+  tw = Math.max(clamp(W * .044, 0, 72), Math.min(44, (W - 32 - (N - 2) * gap) / (N - 1)));
   th = tw / 1.6;
   wake();
 }
@@ -353,7 +360,7 @@ function openP(i, quiet) {
   } else { to(c.o, 1); to(c.h, 1); }
   if (mode === 'info') to(info, 0);
   setMode('project'); aim(); if (!quiet) url(PROJECTS[i].id);
-  setTimeout(() => { if (cur === i) { c.slides.reduce((q, s) => q.then(() => cur === i && loadSlide(s)), Promise.resolve()); trim(); sharpen(); } }, 380);
+  setTimeout(() => { if (cur === i) { around(c); trim(); sharpen(); } }, 380);
 }
 function closeP(quiet) {
   if (cur < 0) return; clearTimeout(sharpT); setTimeout(() => cur < 0 && trim(), 1500); const c = cards[cur]; leave(c); cur = -1; hover = -2;
@@ -365,7 +372,7 @@ function closeP(quiet) {
 }
 
 function go(k) {
-  const c = cards[cur]; if (c.hk) return; c.k = k; c.pos.w = 9; to(c.pos, k); loadSlide(c.slides[k]); if (c.slides[k + 1]) loadSlide(c.slides[k + 1]);
+  const c = cards[cur]; if (c.hk) return; c.k = k; c.pos.w = 9; to(c.pos, k); around(c);
   sharpen(); ui();
 }
 function nav(d) {

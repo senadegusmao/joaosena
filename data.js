@@ -27,8 +27,13 @@ const PROJECTS = [
   { id: 'co-assistente', group: 'co', imgs: [4, 2, 1, 8], a: 58, y: -.22, s: .18, r: 1.5,
     pt: ['Co* Assistente', 'App', 'Conversas que viram cartões de ação: voos, agenda, convites e playlists.'],
     en: ['Co* Assistant', 'App', 'Conversations that turn into action cards: flights, calendar, invitations and playlists.'] },
+  { id: 'moment-carrossel', group: 'moment', imgs: [39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52], a: 75.5, y: .215, s: .18, r: 1.15,
+    pt: ['Moment Carrossel', 'Instagram', 'Case visual do Moment em 14 lâminas 4:5 para o Instagram: telas, componentes e micro-interações do app.'],
+    en: ['Moment Carousel', 'Instagram', 'Visual case for Moment in 14 slides, 4:5, for Instagram: the app’s screens, components and micro-interactions.'],
+    link: ['mmt.club', 'https://mmt.club'] },
 ];
-const PORTRAIT = 1025 / 1173, WIDE = 1454 / 817;
+const PORTRAIT = 1025 / 1173, WIDE = 1454 / 817, FEED = 4 / 5; // FEED: lâminas de Instagram, a partir da imagem 39
+const ratio = n => n >= 39 ? FEED : WIDE_SET.has(n) ? WIDE : PORTRAIT;
 const WIDE_SET = new Set([0, 3, 8, 11, 12, 17, 22, 25, 26, 28, 29, 30, 31, 32, 34, 35, 36]);
 // imagens que têm a versão de 2800 px (-l)
 const BIG = new Set([...WIDE_SET, 23, 24, 27, 33, 37, 38]);
