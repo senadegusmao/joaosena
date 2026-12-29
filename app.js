@@ -1,438 +1,463 @@
-/* João Sena — arquivo */
-window.__IMGS = [[4788,2695,[["m",1600],["l",2800],["x",4788]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[4788,2695,[["m",1600],["l",2800],["x",4788]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[4788,2695,[["m",1600],["l",2800],["x",4788]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[4788,2695,[["m",1600],["l",2800],["x",4788]]],[4788,2695,[["m",1600],["l",2800],["x",4788]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[4788,2695,[["m",1600],["l",2800],["x",4788]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[2500,2860,[["m",1600],["x",2860]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[3348,3806,[["m",1600],["l",2800],["x",3806]]],[3348,3806,[["m",1600],["l",2800],["x",3806]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[3348,3806,[["m",1600],["l",2800],["x",3806]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[3348,3806,[["m",1600],["l",2800],["x",3806]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[4794,2696,[["m",1600],["l",2800],["x",4794]]],[3348,3806,[["m",1600],["l",2800],["x",3806]]],[3348,3806,[["m",1600],["l",2800],["x",3806]]]];
-(() => {
-  const stage = document.getElementById('stage');
-  const lb = document.getElementById('lb');
-  const lbImg = document.getElementById('lb-img');
-  const menu = document.getElementById('menu');
-  const hint = document.getElementById('hint');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+{
+const $ = id => document.getElementById(id), root = document.documentElement;
+const N = PROJECTS.length, RAD = Math.PI / 180, SPAN = 136;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
-  /* ---------- imagens do portfólio (joaosena.com) ---------- */
-  /* imagens em arquivos WebP separados (antes iam embutidas no HTML) */
-  /* imagens do Figma: miniatura de 640px na grade; na ampliação, a menor versão que cobre o tamanho na tela × densidade (até a original, ~4800px) */
-  let images = (window.__IMGS || []).map(([w, h, tiers], i) => {
-    const n = 'img/' + String(i).padStart(2, '0');
-    return { src: n + '-t.webp', ratio: h / w, tiers: tiers.map(([k, long]) => ({ src: n + '-' + k + '.webp', long })) };
-  });
-  function bestTier(im, cssW, cssH) {
-    const need = Math.max(cssW, cssH) * Math.min(window.devicePixelRatio || 1, 3);
-    return (im.tiers.find(t => t.long >= need) || im.tiers[im.tiers.length - 1]).src;
+/* ---------- molas: criticamente amortecidas, solução exata, então o movimento é igual em 60 ou 120 Hz
+   e pode ser interrompido a qualquer momento sem perder velocidade ---------- */
+const all = [];
+const spring = (x, w, eps = 1e-3) => { const s = { x, v: 0, t: x, w, eps, next: null, at: 0 }; all.push(s); return s; };
+const to = (s, t, delay = 0) => { if (delay && !calm.matches) { s.next = t; s.at = performance.now() + delay; } else { s.t = t; s.next = null; } wake(); };
+const set = (s, x) => { s.x = s.t = x; s.v = 0; s.next = null; };
+const step = (s, dt, now) => {
+  let live = false;
+  if (s.next !== null) { if (now >= s.at) { s.t = s.next; s.next = null; } live = true; }
+  const d = s.x - s.t;
+  if (d === 0 && s.v === 0) return live;
+  if (Math.abs(d) < s.eps && Math.abs(s.v) < s.eps * 8) { s.x = s.t; s.v = 0; return live; }
+  const w = calm.matches ? 400 : s.w, e = Math.exp(-w * dt), j = (s.v + w * d) * dt;
+  s.x = s.t + (d + j) * e; s.v = (s.v - w * j) * e;
+  return true;
+};
+
+/* ---------- estado ---------- */
+let lang = (navigator.language || 'pt').toLowerCase().startsWith('pt') ? 'pt' : 'en';
+try { lang = localStorage.getItem('lang') || lang; } catch {}
+let mode = 'load', cur = -1, hover = -1, focus = -1, ready = false;
+const yaw = spring(0, 5, .01), pitch = spring(0, 5, .01), dim = spring(0, 11), open = spring(0, 8), info = spring(0, 8);
+let base = 0, mx = 0, my = 0, drift = true;
+
+const cards = PROJECTS.map((p, i) => ({
+  p, i, o: spring(0, 9.5), h: spring(0, 9.5), pos: spring(0, 9), fade: spring(1, 14), lit: spring(0, 12), intro: spring(0, 3.2),
+  slides: p.imgs.map(n => ({ n, ar: WIDE_SET.has(n) ? WIDE : PORTRAIT, tex: null, hi: null, hiBusy: false, rank: 0, busy: null, in: spring(0, 9) })),
+  k: 0, hk: 0, swap: 0, C: [0, 0, -1], U: [0, 0, 0], V: [0, 0, 0], a: 0, w: 1, hh: 1, ghost: null,
+}));
+const lead = c => c.slides[0].ar;
+
+/* ---------- WebGL ---------- */
+const cv = $('gl');
+const gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', desynchronized: false });
+let U = {}, aniso;
+const small = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 700;
+
+function initGL() {
+  const vs = `#version 300 es
+uniform vec3 C,U,V;uniform vec2 F;out vec2 v;
+void main(){vec2 a=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;v=a;vec3 p=C+U*a.x+V*a.y;gl_Position=vec4(p.xy*F,0.,-p.z);}`;
+  const fs = `#version 300 es
+precision highp float;in vec2 v;out vec4 o;
+uniform sampler2D T;uniform vec2 S,K;uniform float R,A,B,E,I;uniform bool G;
+void main(){
+  vec2 uv=vec2(.5+.5*v.x*K.x,.5-.5*v.y*K.y);
+  if(G){vec4 g=texture(T,uv)*A;
+    float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5; // ruído de 1/255 contra faixas no degradê
+    o=vec4(max(g.rgb+n/255.*step(.002,g.a),0.),g.a);return;}
+  vec2 q=abs(v*S)-S+R;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-R,w=fwidth(d);
+  float m=clamp(-d/w,0.,1.);
+  vec3 c=mix(vec3(.1),texture(T,uv,B).rgb,I);
+  c+=E*(1.-smoothstep(0.,1.5*w,abs(d+w)))*(1.-c);
+  o=vec4(c*A*m,A*m);
+}`;
+  const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(pr));
+  gl.useProgram(pr);
+  for (const u of ['C', 'U', 'V', 'F', 'S', 'K', 'R', 'A', 'B', 'E', 'I', 'G']) U[u] = gl.getUniformLocation(pr, u);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindVertexArray(gl.createVertexArray());
+  const x = gl.getExtension('EXT_texture_filter_anisotropic');
+  aniso = x && [x.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(x.MAX_TEXTURE_MAX_ANISOTROPY_EXT))];
+}
+function upload(src, premul) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premul);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso[0], aniso[1]);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  if (src.close) src.close();
+  return t;
+}
+// tamanhos em img/: t 640 px · m 1600 px · l 2800 px (ou x, o original, quando não há l) · g já borrada para o fundo
+const file = (n, x) => `img/${String(n).padStart(2, '0')}-${x}.webp`;
+// decodifica fora da thread principal; o envio para a GPU sai um por quadro
+async function fetchImg(url, alpha) {
+  const im = new Image(); im.src = url; await im.decode();
+  try { return await createImageBitmap(im, { premultiplyAlpha: alpha ? 'premultiply' : 'none' }); } catch { return im; }
+}
+const queue = [];
+const RANK = { t: 1, m: 2 };
+function loadSlide(s, size = 'm') {
+  if (s.rank >= RANK[size]) return Promise.resolve();
+  if (s.busy) return s.busy.then(() => loadSlide(s, size));
+  return s.busy = fetchImg(file(s.n, size)).then(b => new Promise(res => {
+    queue.push(() => { const old = s.tex; s.tex = upload(b, false); s.rank = RANK[size]; if (old) gl.deleteTexture(old); s.busy = null; to(s.in, 1); res(); }); wake();
+  })).catch(() => { s.busy = null; });
+}
+const drop = s => { if (s.hi) { gl.deleteTexture(s.hi); s.hi = null; } };
+// com a imagem parada, troca pela versão grande se a tela tiver pixels para mostrá-la
+let sharpT = 0;
+function sharpen() {
+  clearTimeout(sharpT); if (small) return;
+  sharpT = setTimeout(async () => {
+    const c = cards[cur]; if (!c) return; const s = c.slides[c.k], here = () => cards[cur] === c && c.slides[c.k] === s;
+    c.slides.forEach((x, k) => { if (Math.abs(k - c.k) > 1) drop(x); });
+    if (s.hi || s.hiBusy || heroRect(s.ar).w * dpr < (s.ar > 1 ? 1600 : 1400) * 1.08) return;
+    s.hiBusy = true;
+    try {
+      const b = await fetchImg(file(s.n, BIG.has(s.n) ? 'l' : 'x'));
+      if (here()) { queue.push(() => { if (here()) s.hi = upload(b, false); else if (b.close) b.close(); }); wake(); } else if (b.close) b.close();
+    } catch {} finally { s.hiBusy = false; }
+  }, 650);
+}
+function trim() { // solta da GPU as imagens de projetos fechados; as 8 da home ficam
+  for (const c of cards) if (c.i !== cur && c.h.x < .01) c.slides.forEach((s, k) => { drop(s); if (k && s.tex) { gl.deleteTexture(s.tex); s.tex = null; s.rank = 0; set(s.in, 0); } });
+}
+
+/* ---------- layout ---------- */
+let W = 1, H = 1, P = 800, dpr = 1, unit = 1, tw = 60, th = 78, gap = 7, top0 = 24;
+function resize() {
+  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  gl.viewport(0, 0, cv.width, cv.height);
+  P = Math.max(W * .56, H * .42);
+  unit = Math.sqrt(W * H) * (W < 700 ? 1.5 : 1.16);
+  top0 = W < 700 ? 16 : 24; gap = W < 700 ? 5 : 7;
+  tw = Math.max(clamp(W * .044, 0, 72), Math.min(44, (W - 32 - 6 * gap) / 7));
+  th = tw / 1.6;
+  wake();
+}
+function heroRect(ar) {
+  const y0 = top0 + th + (W < 700 ? 18 : 24), y1 = H - (W < 800 ? 16 : 24) - 64 - (W < 700 ? 16 : 24);
+  const maxW = W - (W < 700 ? 32 : 48), maxH = Math.max(120, y1 - y0);
+  let w = maxW, h = w / ar; if (h > maxH) { h = maxH; w = h * ar; }
+  return { x: W / 2, y: (y0 + y1) / 2, w, h };
+}
+
+/* ---------- quadro ---------- */
+let raf = 0, last = 0;
+function wake() { if (!raf && ready !== null && gl) raf = requestAnimationFrame(frame); }
+const wrap = a => ((a + SPAN / 2) % SPAN + SPAN) % SPAN - SPAN / 2;
+const thumbs = cards.map(() => ({ x: 0, y: 0, w: 0, h: 0 }));
+
+function layoutThumbs() {
+  let sum = 0; for (const c of cards) sum += (tw + gap) * (1 - c.h.x);
+  let x = W / 2 - (sum - gap) / 2;
+  cards.forEach((c, i) => { const f = 1 - c.h.x, w = tw, t = thumbs[i]; t.w = w; t.h = th; t.x = x + w * f / 2; t.y = top0 + t.h / 2; x += (w + gap) * f; });
+}
+// pose de cada cartão = cena 3D → (miniatura → aberto), tudo em espaço de câmera
+function pose(c) {
+  const p = c.p, o = c.o.x, h = c.h.x, k = 1 - c.intro.x;
+  const raw = wrap(p.a - yaw.x), a = clamp(raw + k * 26 * Math.sign(raw || 1), -78, 78) * RAD, ph = pitch.x * RAD;
+  c.a = Math.abs(raw);
+  const r = P * p.r * (1 + k * 1.1), ar = lead(c), sw = unit * p.s * p.r, sh = sw / ar;
+  let X = r * Math.sin(a), Y = -p.y * H * p.r, Z = -r * Math.cos(a);
+  const cp = Math.cos(ph), sp = Math.sin(ph); [Y, Z] = [Y * cp - Z * sp, Y * sp + Z * cp];
+  c.sC = [X, Y, Z]; c.sw = sw; c.sh = sh; c.sa = a; c.sp = ph;
+  let w = sw, hh = sh, aa = a, pp = ph, d = 0;
+  if (o > 0) {
+    const t = thumbs[c.i], q = heroRect(c.slides[c.hk].ar);
+    d = -c.pos.x; const z = 1 - .08 * Math.min(1, Math.abs(d));
+    const dx = mix(t.x, q.x, h) - W / 2, dy = H / 2 - mix(t.y, q.y + d * H * .92, h), dw = mix(t.w, q.w * z, h), dh = mix(t.h, q.h * z, h);
+    X = mix(X, dx, o); Y = mix(Y, dy, o); Z = mix(Z, -P, o); w = mix(sw, dw, o); hh = mix(sh, dh, o); aa = a * (1 - o); pp = ph * (1 - o);
   }
+  c.C[0] = X; c.C[1] = Y; c.C[2] = Z; c.w = w; c.hh = hh; c.d = d; orient(c, aa, pp, w, hh);
+}
+function orient(c, a, p, w, h) {
+  const ca = Math.cos(a), sa = Math.sin(a), cp = Math.cos(p), sp = Math.sin(p);
+  c.U[0] = ca * w / 2; c.U[1] = -sa * sp * w / 2; c.U[2] = sa * cp * w / 2;
+  c.V[0] = 0; c.V[1] = cp * h / 2; c.V[2] = sp * h / 2;
+}
+function quad(tex, C, u, v, w, h, r, ar, alpha, blur, edge, on) {
+  if (alpha < .004) return;
+  const q = w / h, kx = q > ar ? 1 : q / ar, ky = q > ar ? ar / q : 1;
+  gl.bindTexture(gl.TEXTURE_2D, tex || blank);
+  gl.uniform3f(U.C, C[0], C[1], C[2]); gl.uniform3f(U.U, u[0], u[1], u[2]); gl.uniform3f(U.V, v[0], v[1], v[2]);
+  gl.uniform2f(U.S, w / 2, h / 2); gl.uniform2f(U.K, kx, ky);
+  gl.uniform1f(U.R, r); gl.uniform1f(U.A, alpha); gl.uniform1f(U.B, blur); gl.uniform1f(U.E, edge); gl.uniform1f(U.I, tex ? on : 0); gl.uniform1i(U.G, 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+let blank;
+const order = cards.slice(), far = cards.slice().sort((a, b) => b.p.r - a.p.r);
 
-  /* ---------- grade infinita ---------- */
-  let vw, vh, cw, px, py, cols, rows, pool = [];
-  const requested = new Set(), held = new Set();
-  let holdOffscreen = true;
-  function releaseHeld() {
-    holdOffscreen = false;
-    held.forEach(el => { el.img.fetchPriority = 'low'; el.img.src = el._src; requested.add(el._src); });
-    held.clear();
-  }
-  let ox = 0, oy = 0, vx = 0, vy = 0;
+function frame(now) {
+  raf = 0;
+  const dt = Math.min(.05, last ? (now - last) / 1000 : 1 / 60); last = now;
+  if (queue.length) queue.shift()();
+  if (drift && mode === 'home' && !calm.matches) { base += dt * 1.6; aim(); }
+  let live = queue.length > 0 || (drift && mode === 'home' && !calm.matches);
+  for (const s of all) if (step(s, dt, now)) live = true;
 
-  const mod = (a, n) => ((a % n) + n) % n;
-  const idxAt = (c, r) => mod(c * 5 + r * 3, images.length);
+  layoutThumbs(); for (const c of cards) pose(c);
+  const g = Math.max(open.x, info.x), bg = 13 / 255 * open.x;
+  gl.clearColor(bg, bg, bg, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(U.F, 2 * P / W, 2 * P / H);
 
-  function measure() {
-    vw = innerWidth; vh = innerHeight;
-    cw = Math.round(Math.min(280, Math.max(140, vw * .16)));
-    px = Math.round(cw * 4 / 3);
-    py = Math.round(cw * 1.5);
-    cols = Math.ceil(vw / px) + 2;
-    rows = Math.ceil(vh / py) + 2;
-    const need = cols * rows;
-    while (pool.length < need) {
-      const el = document.createElement('div');
-      el.className = 'tile';
-      const im = document.createElement('img');
-      im.alt = 'Work by João Sena'; im.draggable = false; im.decoding = 'async';
-      el.appendChild(im); el.img = im;
-      stage.appendChild(el); pool.push(el);
-    }
-    while (pool.length > need) pool.pop().remove();
-    pool.forEach(el => { el._key = null; });
-  }
-
-  function render() {
-    const sc = Math.floor(-ox / px) - 1, sr = Math.floor(-oy / py) - 1;
-    let k = 0;
-    for (let i = 0; i < cols; i++) {
-      for (let j = 0; j < rows; j++) {
-        const col = sc + i, row = sr + j, el = pool[k++];
-        const key = col + ',' + row;
-        if (el._key !== key) {
-          const idx = idxAt(col, row), im = images[idx];
-          el._key = key; el._col = col; el._row = row; el._idx = idx;
-          el._h = Math.round(cw * im.ratio);
-          if (el._src !== im.src) {
-            /* o que está na tela baixa primeiro; o resto só depois que a abertura começa */
-            const tx = col * px + ox, ty = row * py + oy;
-            const vis = tx + px > 0 && tx < vw && ty + py > 0 && ty < vh;
-            el._src = im.src;
-            if (vis || !holdOffscreen) { el.img.fetchPriority = vis ? 'high' : 'low'; el.img.src = im.src; requested.add(im.src); }
-            else held.add(el);
-          }
-          el.style.width = cw + 'px';
-          el.style.height = el._h + 'px';
-          el.style.visibility = '';
-        }
-        const x = col * px + ox + (px - cw) / 2;
-        const y = row * py + oy + (py - el._h) / 2;
-        el.style.transform = `translate3d(${x}px,${y}px,0)`;
-      }
-    }
-  }
-
-  let raf = 0;
-  const requestRender = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
-
-  function center() { ox = vw / 2 - px / 2; oy = Math.round(py * .12); }
-
-  /* e-mail montado em tempo de execução: não fica legível no HTML para robôs de spam */
-  { const u = ['senadegusmao', 'gmail.com'].join('@'), m = document.getElementById('mail');
-    if (m) { m.href = 'mailto:' + u; document.getElementById('mail-text').textContent = u; } }
-
-  /* ---------- arrastar, inércia, roda ---------- */
-  let samples = [], dragging = false, moved = 0, lastX = 0, lastY = 0, lastT = 0, downTile = null, inertia = false;
-
-  stage.addEventListener('pointerdown', e => {
-    if (lbOpen || e.button !== 0) return;
-    closePanels();
-    dragging = true; moved = 0; vx = vy = 0; inertiaId++; inertia = false;
-    lastX = e.clientX; lastY = e.clientY; lastT = performance.now();
-    samples = [{ t: lastT, x: lastX, y: lastY }];
-    downTile = e.target.closest('.tile');
-    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
-    stage.classList.add('dragging');
-  });
-  stage.addEventListener('pointermove', e => {
-    if (!dragging) return;
-    const now = performance.now(), dt = Math.max(now - lastT, 1);
-    const dx = e.clientX - lastX, dy = e.clientY - lastY;
-    ox += dx; oy += dy; moved += Math.abs(dx) + Math.abs(dy);
-    vx = vx * .7 + (dx * 16 / dt) * .3;
-    vy = vy * .7 + (dy * 16 / dt) * .3;
-    lastX = e.clientX; lastY = e.clientY; lastT = now;
-    samples.push({ t: now, x: lastX, y: lastY });
-    while (samples.length > 2 && now - samples[0].t > 160) samples.shift();
-    if (moved > 6) hint.classList.add('gone');
-    requestRender();
-  });
-  const endDrag = () => {
-    if (!dragging) return;
-    dragging = false;
-    stage.classList.remove('dragging');
-    if (moved < 6 && downTile) { openTile(downTile); return; }
-    /* velocidade medida nos últimos ~100ms até o instante de soltar: no mouse, uma pausa curta
-       antes de soltar só reduz o deslize em vez de zerá-lo (antes o quique sumia no desktop) */
-    const now = performance.now();
-    const s0 = samples.find(p => now - p.t <= 140);
-    if (s0 && now - s0.t > 8) { const k = 16 / (now - s0.t); vx = (lastX - s0.x) * k; vy = (lastY - s0.y) * k; }
-    else if (!s0) { vx = vy = 0; }
-    startInertia();
-  };
-  stage.addEventListener('pointerup', endDrag);
-  stage.addEventListener('pointercancel', endDrag);
-
-  /* mola amortecida única: ao soltar o arrasto a grade desliza até onde a inércia levaria e assenta
-     com um leve quique; a roda/trackpad do desktop move o alvo e a grade segue pela mesma mola */
-  let inertiaId = 0, springId = 0, tgtX = 0, tgtY = 0, velX = 0, velY = 0, kS = 70, cS = 11;
-  function runSpring() {
-    if (inertia && springId === inertiaId) return;
-    const id = springId = ++inertiaId;
-    inertia = true;
-    let last = performance.now();
-    const step = now => {
-      if (id !== inertiaId || dragging || lbOpen) { if (id === springId) inertia = false; return; }
-      let dt = Math.min(0.05, (now - last) / 1000); last = now;
-      let px_ = ox, py_ = oy;
-      while (dt > 0) {
-        const h = Math.min(dt, 1 / 240); dt -= h;
-        velX += (-kS * (px_ - tgtX) - cS * velX) * h; velY += (-kS * (py_ - tgtY) - cS * velY) * h;
-        px_ += velX * h; py_ += velY * h;
-      }
-      ox = px_; oy = py_; render();
-      if (Math.abs(px_ - tgtX) < 0.15 && Math.abs(py_ - tgtY) < 0.15 && Math.abs(velX) < 3 && Math.abs(velY) < 3) {
-        ox = tgtX; oy = tgtY; render(); vx = vy = velX = velY = 0; inertia = false; return;
-      }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
-  function startInertia() {
-    if (reduce) return;
-    inertiaId++; inertia = false;
-    /* velocidade em px/quadro (60 fps) → destino projetado igual ao deslize antigo */
-    tgtX = ox + vx / (1 - 0.94); tgtY = oy + vy / (1 - 0.94);
-    velX = vx * 60; velY = vy * 60;
-    kS = 70; cS = 11;                                       /* ~6% de ultrapassagem */
-    runSpring();
-  }
-
-  addEventListener('wheel', e => {
-    if (e.target.closest('.nav-inner')) return;
-    e.preventDefault();
-    if (lbOpen) return;
-    hint.classList.add('gone');
-    let dx = e.deltaX, dy = e.deltaY;
-    if (e.deltaMode === 1) { dx *= 16; dy *= 16; } else if (e.deltaMode === 2) { dx *= vw; dy *= vh; }
-    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
-    if (reduce) { ox -= dx; oy -= dy; requestRender(); return; }
-    if (!inertia || springId !== inertiaId) { tgtX = ox; tgtY = oy; velX = velY = 0; }
-    tgtX -= dx; tgtY -= dy;
-    kS = 160; cS = 15;                                      /* segue o dedo de perto e assenta com quique leve */
-    runSpring();
-  }, { passive: false });
-
-  addEventListener('keydown', e => {
-    if (e.key === 'Escape') { if (lbOpen) closeLb(); else closePanels(); return; }
-    if (lbOpen || e.target.closest('.nav-body, input')) return;
-    const m = { ArrowLeft: [14, 0], ArrowRight: [-14, 0], ArrowUp: [0, 14], ArrowDown: [0, -14] }[e.key];
-    if (m) { e.preventDefault(); vx = m[0]; vy = m[1]; if (reduce) { ox += m[0] * 10; oy += m[1] * 10; render(); } else startInertia(); }
-  });
-
-  /* ---------- ampliação ---------- */
-  let lbOpen = false, lbTile = null, lbAnim = null, lbToken = null;
-
-  function targetRect(ratio) {
-    const top = menu.getBoundingClientRect().bottom + 16;
-    const bottomPad = 16 + (parseFloat(getComputedStyle(document.documentElement).paddingBottom) || 0);
-    const gut = 16;
-    const aw = vw - gut * 2, ah = vh - top - bottomPad - 8;
-    const w = Math.min(aw, ah / ratio), h = w * ratio;
-    return { left: (vw - w) / 2, top: top + (ah - h) / 2, width: w, height: h };
-  }
-  function fromTransform(r, t, f) {
-    const sx = r.width / t.width, sy = r.height / t.height;
-    const dx = (r.left - t.left) * f, dy = (r.top - t.top) * f;
-    return `translate(${dx}px,${dy}px) scale(${sx + (1 - sx) * (1 - f)},${sy + (1 - sy) * (1 - f)})`;
-  }
-
-  function openTile(el) {
-    const im = images[el._idx];
-    const r = el.getBoundingClientRect();
-    const t = targetRect(im.ratio);
-    lbImg.src = im.src;
-    /* troca pela versão em alta assim que estiver decodificada */
-    const hi = bestTier(im, t.width, t.height), token = (lbToken = {});
-    const big = new Image(); big.decoding = 'async'; big.src = hi;
-    big.decode().then(() => { if (lbOpen && lbToken === token) lbImg.src = hi; }).catch(() => {});
-    Object.assign(lb.style, { left: t.left + 'px', top: t.top + 'px', width: t.width + 'px', height: t.height + 'px' });
-    lb.hidden = false;
-    lbOpen = true; lbTile = el;
-    el.style.visibility = 'hidden';
-    stage.classList.add('dim');
-    hint.classList.add('gone');
-    if (lbAnim) lbAnim.cancel();
-    if (reduce) return;
-    lbAnim = lb.animate([
-      { transform: fromTransform(r, t, 1) },
-      { transform: fromTransform(r, t, .32) + ' skewY(-3deg)', offset: .55 },
-      { transform: 'none' }
-    ], { duration: 820, easing: 'cubic-bezier(.65,0,.25,1)' });
-    lbImg.animate([{ transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 820, easing: 'cubic-bezier(.65,0,.25,1)' });
-  }
-
-  function closeLb(instant) {
-    if (!lbOpen) return;
-    const el = lbTile;
-    const finish = () => {
-      lb.hidden = true; lbOpen = false; lbTile = null; lbAnim = null;
-      if (el) el.style.visibility = '';
-    };
-    stage.classList.remove('dim');
-    if (reduce || instant || !el) { finish(); return; }
-    const r = el.getBoundingClientRect(), t = lb.getBoundingClientRect();
-    if (lbAnim) lbAnim.cancel();
-    lbAnim = lb.animate([
-      { transform: 'none' },
-      { transform: fromTransform(r, t, .32) + ' skewY(3deg)', offset: .45 },
-      { transform: fromTransform(r, t, 1) }
-    ], { duration: 700, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards' });
-    lbAnim.onfinish = () => { finish(); lb.getAnimations().forEach(a => a.cancel()); };
-  }
-  lb.addEventListener('click', () => closeLb());
-
-  /* ---------- menu: o painel cresce (curva de newlayer.cc) e as seções sobem em sequência ---------- */
-  const nav = document.getElementById('nav');
-  const navBtn = document.getElementById('btn-info');
-  const navBody = document.getElementById('nav-body');
-  const navInner = navBody.firstElementChild;
-  const EASE_BOX = 'cubic-bezier(0.76, 0, 0.24, 1)';
-  const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
-  let navOpen = false, navAnims = [];
-  function stopNav() { navAnims.forEach(a => a.cancel()); navAnims = []; }
-  const navGlass = navBody.querySelector('.nav-glass');
-  const navClip = navBody.querySelector('.nav-clip');
-  function shownHeight() { return navBody.hidden ? 0 : navGlass.getBoundingClientRect().height; }
-  function setNav(open) {
-    if (open === navOpen) return;
-    const h0 = shownHeight();
-    stopNav();
-    navOpen = open;
-    nav.classList.toggle('open', open);
-    navBtn.setAttribute('aria-expanded', open);
-    const blocks = [...navInner.children];
-    navBody.hidden = false;
-    const H = navInner.offsetHeight;
-    if (reduce) { navBody.hidden = !open; return; }
-    const box = (to, opt) => [navGlass, navClip].map(el => el.animate([{ height: h0 + 'px' }, { height: to + 'px' }], opt));
-    if (open) {
-      navAnims.push(...box(H, { duration: 650, easing: EASE_BOX }));
-      blocks.forEach((b, i) => navAnims.push(b.animate(
-        [{ opacity: 0, transform: 'translateY(15px)' }, { opacity: 1, transform: 'translateY(0)' }],
-        { duration: 550, delay: 220 + i * 110, easing: EASE_OUT, fill: 'backwards' })));
-    } else {
-      blocks.slice().reverse().forEach((b, i) => navAnims.push(b.animate(
-        [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(15px)' }],
-        { duration: 250, delay: i * 50, easing: 'ease-in', fill: 'forwards' })));
-      const [g, c] = box(0, { duration: 550, delay: 120, easing: EASE_BOX, fill: 'both' });
-      navAnims.push(g, c);
-      g.onfinish = () => { if (!navOpen) { navBody.hidden = true; stopNav(); } };
+  // fundo desfocado: texturas já borradas que surgem no lugar de cada imagem
+  if (g > .003) {
+    gl.uniform1i(U.G, 1); gl.uniform2f(U.K, 1, 1);
+    for (const c of far) if (c.ghost) {
+      const A = g * .32 * (1 - smooth(56, 68, c.a)); if (A < .004) continue;
+      const pu = c.U.slice(), pv = c.V.slice(); orient(c, c.sa, c.sp, c.sw * 1.7, c.sh + c.sw * .7);
+      gl.bindTexture(gl.TEXTURE_2D, c.ghost);
+      gl.uniform3f(U.C, ...c.sC); gl.uniform3f(U.U, ...c.U); gl.uniform3f(U.V, ...c.V); gl.uniform1f(U.A, A);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); c.U = pu; c.V = pv;
     }
   }
-  function closePanels() { setNav(false); }
-  navBtn.addEventListener('click', () => { if (lbOpen) closeLb(); setNav(!navOpen); });
-  document.getElementById('home').addEventListener('click', e => {
-    e.preventDefault(); closePanels(); closeLb(true); vx = vy = 0; inertiaId++; center(); render();
-  });
-
-  /* ---------- início ---------- */
-  let resizeRaf = 0;
-  addEventListener('resize', () => { if (!resizeRaf) resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; onResize(); }); });
-  function onResize() {
-    const fx = (ox - vw / 2) / px, fy = (oy - vh / 2) / py;
-    closeLb(true);
-    measure();
-    ox = vw / 2 + fx * px; oy = vh / 2 + fy * py;
-    render();
-  }
-  measure(); center(); render();
-
-  /* ---------- introdução ---------- */
-  (function intro() {
-    const name = document.getElementById('home');
-    const text = name.textContent;
-    name.setAttribute('aria-label', text);
-    name.textContent = '';
-    [...text].forEach((c, i) => {
-      const sp = document.createElement('span');
-      sp.className = 'ch'; sp.setAttribute('aria-hidden', 'true');
-      sp.textContent = c;
-      sp.style.setProperty('--d', i * 35);
-      name.appendChild(sp);
-    });
-    const root = document.documentElement;
-    const prefetchRest = () => {
-      const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
-      idle(() => images.forEach(im => {
-        if (requested.has(im.src)) return;
-        requested.add(im.src);
-        const i = new Image(); i.decoding = 'async'; i.fetchPriority = 'low'; i.src = im.src;
-        i.decode().catch(() => {});
-      }));
-    };
-    const onScreen = el => { const r = el.getBoundingClientRect(); return r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh; };
-    const ready = Promise.race([
-      Promise.all(pool.filter(onScreen).map(el => el.img.decode().catch(() => {}))),
-      new Promise(r => setTimeout(r, 2500))
-    ]);
-    if (reduce) { ready.then(() => { releaseHeld(); prefetchRest(); }); return; }
-    root.classList.add('intro', 'intro-wait');
-    ready.then(() => { root.classList.remove('intro-wait'); performance.mark('intro-start'); start(); releaseHeld(); prefetchRest(); });
-    function start() {
-
-    /* quadros: surgem do centro para fora, cada um se abrindo de dentro */
-    const cx = vw / 2, cy = vh / 2;
-    const visible = pool.filter(el => {
-      const r = el.getBoundingClientRect();
-      return r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh;
-    });
-    const maxD = Math.hypot(cx, cy) || 1;
-    let last = 0;
-    visible.forEach(el => {
-      const r = el.getBoundingClientRect();
-      const d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy) / maxD;
-      const delay = 120 + d * 900 + Math.random() * 140;
-      last = Math.max(last, delay);
-      el.animate([
-        { clipPath: 'inset(50% 0 50% 0)', opacity: 0 },
-        { clipPath: 'inset(0% 0 0% 0)', opacity: 1 }
-      ], { duration: 900, delay, easing: 'cubic-bezier(0.7, 0, 0.2, 1)', fill: 'backwards' });
-      el.img.animate([
-        { transform: 'scale(1.25)', filter: 'blur(8px)' },
-        { transform: 'scale(1)', filter: 'blur(0px)' }
-      ], { duration: 1300, delay, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'backwards' });
-    });
-    pool.filter(el => !visible.includes(el)).forEach(el => {
-      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: last, fill: 'backwards' });
-    });
-
-    /* leve deslize da grade enquanto monta */
-    const sy = oy, t0 = performance.now(), dur = 1800;
-    oy = sy + 60; render();
-    const glide = now => {
-      const p = Math.min(1, (now - t0) / dur);
-      const e = 1 - Math.pow(1 - p, 4);
-      oy = sy + 60 * (1 - e); render();
-      if (p < 1 && !dragging) requestAnimationFrame(glide);
-    };
-    requestAnimationFrame(glide);
-
-    /* depois os quadros, o nome letra a letra e o menu */
-    setTimeout(() => {
-      root.classList.add('intro-on');
-      root.classList.remove('intro');
-    }, last + 500);
-    setTimeout(() => {
-      root.classList.remove('intro-on');
-      /* troca as letras por cópias limpas para não deixar camadas de desfoque para trás */
-      name.replaceChildren(...[...name.children].map(c => c.cloneNode(true)));
-    }, last + 2000);
+  // aberto e parado fica sob as miniaturas; em voo, por cima
+  const rank = c => c.i === cur ? (c.h.x > .985 ? .6 : 3) : c.h.x > .015 ? 2 : c.o.x;
+  for (const c of cards) c.rank = rank(c);
+  order.sort((a, b) => a.rank - b.rank || b.p.r - a.p.r);
+  for (const c of order) {
+    const o = c.o.x, h = c.h.x, s0 = c.slides[0], lit = c.lit.x;
+    let A = mix(clamp(1.12 - c.p.r * .34, .5, .8), .07, dim.x * (1 - lit)); A = mix(A, 1, lit);
+    A *= 1 - smooth(56, 68, c.a); A = mix(A, 1, Math.min(1, o * 1.6)); A *= mix(1, c.fade.x, o * (1 - h));
+    A *= s0.in.x * smooth(0, .8, c.intro.x) * mix(1, 0, info.x * (1 - o));
+    const off = Math.min(1, Math.abs(c.d)) * h * o;
+    const r = mix(c.sw * .035, mix(6, W < 700 ? 16 : 22, h), o);
+    quad(s0.hi || s0.tex, c.C, c.U, c.V, c.w, c.hh, r, s0.ar, A * (1 - off * off), off * 3, mix(0, .1, o) + (focus === c.i ? .8 : 0), s0.in.x);
+    // na saída, a imagem que estava aberta encolhe junto e se dissolve na capa
+    if (c.hk) { const s = c.slides[c.hk], q = Math.min(o, h); quad(s.hi || s.tex, c.C, c.U, c.V, c.w, c.hh, r, s.ar, smooth(.15, .85, q), 0, .1 * o, s.in.x); }
+    if (h * o > .01 && c.slides.length > 1) for (let k = 1; k < c.slides.length; k++) {
+      if (k === c.hk) continue;
+      const d = k - c.pos.x, ad = Math.min(1, Math.abs(d)); if (ad >= .995) continue;
+      const s = c.slides[k], R = heroRect(s.ar), z = 1 - .08 * ad;
+      const C = [R.x - W / 2, H / 2 - (R.y + d * H * .92), -P];
+      quad(s.hi || s.tex, C, [R.w * z / 2, 0, 0], [0, R.h * z / 2, 0], R.w * z, R.h * z, r, s.ar, (1 - ad * ad) * h * o, ad * 3, .1, s.in.x);
     }
-  })();
+  }
+  if (mode === 'home' && lastPt && !dragging) pick(lastPt[0], lastPt[1]);
+  // solta o estado de saída quando o cartão chega
+  for (const c of cards) if (c.i !== cur) { if (c.hk && Math.min(c.o.x, c.h.x) < .02) c.hk = 0; if (c.o.x < .01 && c.o.t === 0 && c.o.next === null && c.h.x) set(c.h, 0); }
+  if (live) wake(); else last = 0;
+}
 
-  /* ---------- saída: a introdução ao contrário ---------- */
-  window.portfolioOutro = function outro() {
-    closePanels(); closeLb(true); vx = vy = 0; inertiaId++;
-    const chars = [...document.querySelectorAll('.wordmark .ch')].reverse();
-    const ease = 'cubic-bezier(0.7, 0, 0.8, 0.2)';
-    hint.animate([{ opacity: getComputedStyle(hint).opacity }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
-    document.querySelector('.nav').animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 450, easing: ease, fill: 'forwards' });
-    chars.forEach((c, i) => c.animate([
-      { opacity: 1, transform: 'none', filter: 'blur(0px)' },
-      { opacity: 0, transform: 'translateY(60%)', filter: 'blur(4px)' }
-    ], { duration: 450, delay: 150 + i * 35, easing: ease, fill: 'forwards' }));
-    const start = 150 + chars.length * 35 + 250;
-    const cx = vw / 2, cy = vh / 2, maxD = Math.hypot(cx, cy) || 1;
-    let end = 0;
-    pool.forEach(el => {
-      const r = el.getBoundingClientRect();
-      const onScreen = r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh;
-      if (!onScreen) { el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: start, fill: 'forwards' }); return; }
-      const d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy) / maxD;
-      const delay = start + (1 - d) * 900 + Math.random() * 140;
-      end = Math.max(end, delay + 900);
-      el.animate([
-        { clipPath: 'inset(0% 0 0% 0)', opacity: 1 },
-        { clipPath: 'inset(50% 0 50% 0)', opacity: 0 }
-      ], { duration: 900, delay, easing: 'cubic-bezier(0.8, 0, 0.3, 1)', fill: 'forwards' });
-      el.img.animate([
-        { transform: 'scale(1)', filter: 'blur(0px)' },
-        { transform: 'scale(1.25)', filter: 'blur(8px)' }
-      ], { duration: 1100, delay, easing: 'cubic-bezier(0.8, 0, 0.8, 0.2)', fill: 'forwards' });
-    });
-    const sy = oy;
-    setTimeout(() => {
-      const t0 = performance.now(), dur = end - start + 200;
-      const glide = now => {
-        const p = Math.min(1, (now - t0) / dur);
-        oy = sy + 60 * Math.pow(p, 3); render();
-        if (p < 1) requestAnimationFrame(glide);
-      };
-      requestAnimationFrame(glide);
-    }, start);
-    return new Promise(res => setTimeout(res, end + 200));
-  };
-})();
+/* ---------- câmera e cursor ---------- */
+let lastPt = null, dragging = false;
+function aim() {
+  const k = mode === 'home' ? 1 : .18;
+  yaw.t = base + mx * 27 * k; pitch.t = my * 7 * k; wake();
+}
+function hit(x, y) {
+  const dx = x - W / 2, dy = H / 2 - y, dz = -P;
+  for (let i = order.length - 1; i >= 0; i--) {
+    const c = order[i]; if (c.a > 62 && c.o.x < .5) continue;
+    const u = c.U, v = c.V, n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const den = n[0] * dx + n[1] * dy + n[2] * dz; if (Math.abs(den) < 1e-6) continue;
+    const t = (n[0] * c.C[0] + n[1] * c.C[1] + n[2] * c.C[2]) / den; if (t <= 0) continue;
+    const q = [dx * t - c.C[0], dy * t - c.C[1], dz * t - c.C[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if (Math.abs(dot(q, u)) <= dot(u, u) && Math.abs(dot(q, v)) <= dot(v, v)) return c.i;
+  }
+  return -1;
+}
+function setHover(i) {
+  if (i === hover) return; hover = i; cv.classList.toggle('over', i >= 0);
+  if (mode === 'home') {
+    const g = i < 0 ? null : PROJECTS[i].group;
+    to(dim, i < 0 ? 0 : 1); cards.forEach(c => to(c.lit, c.i === i ? 1 : g && c.p.group === g ? .55 : 0));
+  } else if (mode === 'project') {
+    const vis = cards.filter(c => c.i !== cur), at = vis.findIndex(c => c.i === i);
+    vis.forEach((c, j) => to(c.fade, at < 0 || j === at ? 1 : .2)); if (cur >= 0) to(cards[cur].fade, 1);
+  }
+}
+function pick(x, y) {
+  if (mode === 'home') setHover(intro ? -1 : hit(x, y));
+  else if (mode === 'project') {
+    let i = -1;
+    if (y < top0 + th * 1.55) for (const c of cards) { const t = thumbs[c.i]; if (c.i !== cur && Math.abs(x - t.x) <= t.w / 2 + gap / 2 && y <= top0 + t.h) i = c.i; }
+    setHover(i);
+  } else setHover(-1);
+}
+
+let down = null;
+const seen = () => { drift = false; };
+cv.addEventListener('pointerdown', e => {
+  if (e.button) return; cv.setPointerCapture(e.pointerId); seen();
+  down = { x: e.clientX, y: e.clientY, b: base, p: cur >= 0 ? cards[cur].pos.x : 0, mx, my, moved: false, touch: e.pointerType !== 'mouse', v: 0, lx: e.clientX, ly: e.clientY, lt: e.timeStamp };
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') lastPt = [e.clientX, e.clientY];
+  if (!down) {
+    if (e.pointerType !== 'mouse') return;
+    seen(); mx = e.clientX / W * 2 - 1; my = e.clientY / H * 2 - 1; aim(); pick(e.clientX, e.clientY); return;
+  }
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (!down.moved && Math.hypot(dx, dy) > 6) { down.moved = dragging = true; cv.classList.add('drag'); if (mode === 'home') { yaw.w = 16; setHover(-1); } }
+  const dtm = Math.max(1, e.timeStamp - down.lt), inst = (mode === 'project' ? e.clientY - down.ly : e.clientX - down.lx) / dtm;
+  down.v = mix(down.v, inst, .4); down.lx = e.clientX; down.ly = e.clientY; down.lt = e.timeStamp;
+  if (!down.moved) return;
+  if (mode === 'home') { base = down.b - dx / P / RAD * .85; if (down.touch) my = clamp(down.my - dy / H * 2, -1, 1); aim(); }
+  else if (mode === 'project') {
+    const c = cards[cur], n = c.slides.length - 1; let p = down.p - dy / (H * .92);
+    if (p < 0) p *= .3; if (p > n) p = n + (p - n) * .3;
+    c.pos.w = 30; to(c.pos, p);
+  }
+});
+function release(e) {
+  if (!down) return; const D = down; down = null; dragging = false; cv.classList.remove('drag');
+  const v = e.timeStamp - D.lt > 80 ? 0 : D.v;
+  if (mode === 'home' && D.moved) {
+    yaw.w = 5; base -= v * 260 / P / RAD;
+    if (!D.touch) { const n = e.clientX / W * 2 - 1; base += (mx - n) * 27; mx = n; my = e.clientY / H * 2 - 1; }
+    aim();
+  } else if (mode === 'project' && D.moved) {
+    const c = cards[cur]; c.pos.w = 9; const moved = c.pos.t - D.p;
+    const dir = v < -.35 || moved > .16 ? 1 : v > .35 || moved < -.16 ? -1 : 0;
+    const edge = (dir > 0 && c.k === c.slides.length - 1) || (dir < 0 && c.k === 0);
+    if (dir && !edge) go(c.k + dir); else if (edge && (Math.abs(v) > .35 || Math.abs(moved) > .1)) { to(c.pos, c.k); nav(dir); } else to(c.pos, c.k);
+  } else if (!D.moved && e.type === 'pointerup') tap(e.clientX, e.clientY, D.touch);
+}
+cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
+document.addEventListener('pointerleave', () => { lastPt = null; setHover(-1); });
+cv.addEventListener('pointerleave', () => { if (!down) { lastPt = null; setHover(-1); } });
+
+function tap(x, y, touch) {
+  if (mode === 'info') return toggleInfo();
+  if (mode === 'home') { const i = hit(x, y); if (i >= 0) openP(i); return; }
+  if (mode !== 'project') return;
+  let i = -1; for (const c of cards) { const t = thumbs[c.i]; if (c.i !== cur && Math.abs(x - t.x) <= t.w / 2 + gap / 2 && y <= top0 + t.h + (touch ? 8 : 0)) i = c.i; }
+  if (i >= 0) return openP(i);
+  const c = cards[cur], r = heroRect(c.slides[c.k].ar);
+  if (Math.abs(x - r.x) > r.w / 2 + 8 || Math.abs(y - r.y) > r.h / 2 + 8) closeP();
+}
+let wl = 0, wt = 0, ws = 0, wa = 0;
+addEventListener('wheel', e => {
+  if ($('info').contains(e.target)) return; e.preventDefault(); seen(); lastPt = e.target === cv ? [e.clientX, e.clientY] : null;
+  const m = e.deltaMode ? 24 : 1, dy = (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * m;
+  if (mode === 'home') { base += clamp(dy, -160, 160) * .055; aim(); return; }
+  if (mode !== 'project') return;
+  // um gesto = uma imagem, mesmo com a inércia do trackpad
+  const t = e.timeStamp, fresh = t - wt > 160, kick = Math.abs(dy) > Math.abs(wl) * 1.7 && Math.abs(dy) > 30 && t - ws > 420;
+  if (fresh || kick) wa = 0; wt = t; wl = dy;
+  if (wa === null) return; wa += dy;
+  if (Math.abs(wa) > 24 && t - ws > 260) { nav(Math.sign(wa)); ws = t; wa = null; }
+}, { passive: false });
+
+/* ---------- projeto ---------- */
+const url = id => { try { history[location.hash ? 'replaceState' : 'pushState'](null, '', '#' + id); } catch {} };
+function setMode(m) { mode = m; root.dataset.mode = m; ui(); }
+function leave(c) { c.hk = c.k; set(c.pos, 0); c.k = 0; }
+
+function openP(i, quiet) {
+  if (i === cur) return; seen();
+  const prev = cur, first = prev < 0; hover = -2; setHover(-1);
+  if (prev >= 0) { const c = cards[prev]; leave(c); to(c.h, 0); }
+  cur = i; const c = cards[i]; c.hk = 0; c.k = 0; set(c.pos, 0);
+  if (first) {
+    cards.forEach(k => { to(k.lit, 0); to(k.fade, 1); });
+    to(open, 1); to(dim, 0); to(c.o, 1); to(c.h, 1);
+    cards.filter(k => k !== c).sort((a, b) => a.i - b.i).forEach((k, n) => { to(k.o, 1, 40 + n * 28); to(k.h, 0); });
+  } else { to(c.o, 1); to(c.h, 1); }
+  if (mode === 'info') to(info, 0);
+  setMode('project'); aim(); if (!quiet) url(PROJECTS[i].id);
+  setTimeout(() => { if (cur === i) { c.slides.reduce((q, s) => q.then(() => cur === i && loadSlide(s)), Promise.resolve()); trim(); sharpen(); } }, 380);
+}
+function closeP(quiet) {
+  if (cur < 0) return; clearTimeout(sharpT); setTimeout(() => cur < 0 && trim(), 1500); const c = cards[cur]; leave(c); cur = -1; hover = -2;
+  to(open, 0); to(c.o, 0); cards.filter(k => k !== c).forEach((k, n) => { to(k.o, 0, 30 + n * 22); to(k.fade, 1); });
+  // a câmera gira para receber a imagem de volta à vista
+  const off = wrap(c.p.a - (base + mx * 27)); if (Math.abs(off) > 34) base += off - Math.sign(off) * 24;
+  setMode('home'); setHover(-1); aim();
+  if (!quiet) try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+}
+
+function go(k) {
+  const c = cards[cur]; if (c.hk) return; c.k = k; c.pos.w = 9; to(c.pos, k); loadSlide(c.slides[k]); if (c.slides[k + 1]) loadSlide(c.slides[k + 1]);
+  sharpen(); ui();
+}
+function nav(d) {
+  if (cur < 0) return; const c = cards[cur], k = c.k + d;
+  if (k >= 0 && k < c.slides.length) go(k); else openP((cur + d + N) % N);
+}
+function toggleInfo() {
+  seen(); const on = mode !== 'info'; to(info, on ? 1 : 0); setHover(-1); setMode(on ? 'info' : 'home'); aim();
+}
+
+/* ---------- interface ---------- */
+function ui() {
+  const t = T[lang], c = cards[cur];
+  if (c) {
+    const n = c.slides.length; $('bt').textContent = c.p[lang][0]; $('bc').textContent = `${c.k + 1}/${n}`;
+    $('fill').style.transform = `translateX(${((c.k + 1) / n - 1) * 100}%)`;
+    $('live').textContent = `${c.p[lang][0]}, ${c.k + 1} ${t.of} ${n}`;
+  } else if (ready) $('fill').style.transform = 'translateX(-100%)';
+  $('app').setAttribute('aria-label', mode === 'home' ? t.open : t.close); $('app').setAttribute('aria-expanded', mode === 'info');
+  $('name').setAttribute('aria-label', t.home); $('up').setAttribute('aria-label', t.up); $('dn').setAttribute('aria-label', t.dn);
+}
+function text() {
+  root.lang = lang === 'pt' ? 'pt-BR' : 'en'; const t = T[lang];
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = t[e.dataset.t]);
+  $('pt').setAttribute('aria-pressed', lang === 'pt'); $('en').setAttribute('aria-pressed', lang === 'en');
+  [...$('list').children].forEach((li, i) => li.firstChild.textContent = PROJECTS[i][lang][0]); ui();
+}
+const setLang = l => { lang = l; try { localStorage.setItem('lang', l); } catch {} text(); };
+$('wm').innerHTML = [...'João Sena'].map((c, i) => c === ' ' ? ' ' : `<i style="--i:${i}">${c}</i>`).join('');
+{ // e-mail montado em tempo de execução: não fica legível no HTML para robôs de spam
+  const u = ['senadegusmao', 'gmail.com'].join('@'), m = $('mail'); m.href = 'mailto:' + u; m.firstChild.textContent = u;
+}
+$('list').innerHTML = PROJECTS.map(() => '<li><button></button></li>').join('');
+[...$('list').querySelectorAll('button')].forEach((b, i) => {
+  b.onclick = () => openP(i);
+  b.onfocus = () => { if (!b.matches(':focus-visible')) return; seen(); focus = i; lastPt = null; if (mode === 'home') { base = PROJECTS[i].a - mx * 27 + yawTurn(i); aim(); } setHover(i === cur ? -1 : i); wake(); };
+  b.onblur = () => { focus = -1; setHover(-1); wake(); };
+});
+const yawTurn = i => Math.round((base + mx * 27 - PROJECTS[i].a) / SPAN) * SPAN;
+$('pt').onclick = () => setLang('pt'); $('en').onclick = () => setLang('en');
+$('app').onclick = () => mode === 'project' ? closeP() : toggleInfo();
+$('name').onclick = () => mode === 'project' ? closeP() : mode === 'info' ? toggleInfo() : (seen(), base = Math.round((base + mx * 27) / SPAN) * SPAN - mx * 27, aim());
+$('up').onclick = () => nav(-1); $('dn').onclick = () => nav(1);
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key;
+  if (k === 'Escape') { if (mode === 'project') closeP(); else if (mode === 'info') toggleInfo(); return; }
+  if (mode === 'project') {
+    if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); nav(k === 'ArrowDown' ? 1 : -1); }
+    if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); openP((cur + (k === 'ArrowRight' ? 1 : -1) + N) % N); }
+  } else if (mode === 'home' && (k === 'ArrowRight' || k === 'ArrowLeft')) { seen(); base += k === 'ArrowRight' ? 17 : -17; aim(); }
+});
+const route = () => { const i = PROJECTS.findIndex(p => '#' + p.id === location.hash); if (i >= 0) openP(i, true); else if (cur >= 0) closeP(true); };
+addEventListener('popstate', route); addEventListener('hashchange', route);
+addEventListener('resize', () => gl && resize());
+document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden) wake(); });
+
+/* ---------- início ---------- */
+let intro = true;
+function plain() {
+  root.classList.add('nogl'); root.classList.remove('boot'); ready = null; setMode('home');
+  $('plain').innerHTML = PROJECTS.map(p => `<section id="${p.id}"><h2>${p[lang][0]}</h2><p>${p[lang][2]}</p>${p.imgs.map(n => `<img loading="lazy" src="${file(n, 'm')}" alt="${p[lang][0]}">`).join('')}</section>`).join('');
+}
+async function start() {
+  text();
+  if (!gl) return plain();
+  try { initGL(); } catch (e) { console.error(e); return plain(); }
+  cv.addEventListener('webglcontextlost', e => {
+    e.preventDefault(); let again = true;
+    try { again = Date.now() - (+sessionStorage.getItem('gl') || 0) < 3e4; sessionStorage.setItem('gl', Date.now()); } catch {}
+    if (again) plain(); else location.reload(); // uma nova tentativa; se cair de novo, lista simples
+  });
+  blank = upload(new ImageData(1, 1), false);
+  resize(); let n = 0; root.classList.remove('boot');
+  const tick = () => { if (ready) return; $('fill').style.transform = `translateX(${(++n / N - 1) * 100}%)`; };
+  const slow = new Promise(r => setTimeout(r, 2200)); // rede lenta: entra com o que já chegou, o resto surge no lugar
+  await Promise.race([slow, Promise.all([Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]), ...cards.map(async c => {
+    await loadSlide(c.slides[0], 't'); if (!ready) set(c.slides[0].in, 1); tick();
+    fetchImg(file(c.p.imgs[0], 'g'), true).then(b => { queue.push(() => { c.ghost = upload(b, true); }); wake(); }).catch(() => {});
+  })])]);
+  ready = true;
+  setTimeout(() => {
+    setMode('home'); set(yaw, -34); aim();
+    far.forEach((c, i) => to(c.intro, 1, 60 + i * 70));
+    const linked = PROJECTS.some(p => '#' + p.id === location.hash);
+    setTimeout(() => { intro = false; if (linked) route(); }, calm.matches ? 0 : linked ? 700 : 1100);
+    // depois da entrada: capas em tamanho cheio e, com folga de rede e CPU, o resto no cache
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 300)), net = navigator.connection || {};
+    const rest = small || net.saveData ? [] : PROJECTS.flatMap(p => p.imgs.slice(1));
+    const pull = () => { const k = rest.shift(); if (k === undefined) return; const im = new Image(); im.onload = im.onerror = () => idle(pull); im.src = file(k, 'm'); };
+    if (!small) setTimeout(() => cards.reduce((q, c) => q.then(() => loadSlide(c.slides[0])), Promise.resolve()), 1900);
+    setTimeout(pull, 3200);
+  }, 260);
+}
+start();
+}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="boot" data-mode="load">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
@@ -70,388 +70,133 @@
 }
 </script>
 <style>
-@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-html,body{margin:0}
-img{max-width:100%}
+@font-face{font-family:"Geist Mono";src:url(fonts/geist-mono-400.woff2) format("woff2");font-weight:400;font-display:swap}
+:root{
+  --out:cubic-bezier(.16,1,.3,1);--drawer:cubic-bezier(.32,.72,0,1);--spring:cubic-bezier(.34,1.56,.64,1);
+  --ink:#f5f5f5;--mute:rgba(245,245,245,.55);--line:rgba(255,255,255,.12);
+  --edge:calc(16px + env(safe-area-inset-bottom,0px));
+}
+@media(min-width:800px){:root{--edge:24px}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#000;color-scheme:dark;overflow:hidden;overscroll-behavior:none}
+body{color:var(--ink);font:400 13px/1.5 "Geist Mono",ui-monospace,Menlo,monospace;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+a{color:inherit}
+ul{list-style:none;margin:0;padding:0}
+h1,h2,p{margin:0;font:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#gl.over{cursor:pointer}#gl.drag{cursor:grabbing}
 
-/* Fonte de cacabarabas.com: Monument Grotesk Mono Variable (Cargo, eixo MONO 1), 10px, tudo em caixa alta.
-   Ela só existe em sites do Cargo; fora dele cai na Geist Mono (hospedada no próprio site). */
-/* Layout: canvas infinito arrastável de quadros escalonados, sob o menu em pílulas (valores medidos do sistema do site de referência) */
-:root {
-  --bg: #000000;
-  --tile: #0b0b0b;
+/* barra do mmt.club: 344 x 64, raio 16, preenchimento de progresso, botao branco de 40 */
+.bar{position:fixed;z-index:5;font-size:10px;left:50%;bottom:var(--edge);width:344px;margin-left:-172px;
+  border-radius:16px;background:rgba(44,44,44,.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  clip-path:inset(calc(100% - 64px) 0 0 0 round 16px);transition:clip-path .55s var(--drawer),opacity .4s,translate .6s var(--out),background-color .4s}
+@media(max-width:540px){.bar{left:16px;right:16px;width:auto;margin:0}}
+html[data-mode=info] .bar{clip-path:inset(0 0 0 0 round 16px);background:rgba(24,24,24,.8)}
+html.boot .bar{opacity:0;translate:0 32px}
+.row{position:relative;height:64px;padding:12px;display:flex;align-items:center;overflow:hidden;border-radius:0 0 16px 16px}
+.fill{position:absolute;inset:0;background:rgba(255,255,255,.1);transform:translateX(-100%);transition:transform .7s var(--out),opacity .5s;pointer-events:none}
+.swap{position:relative;display:grid;height:40px;align-items:center;text-transform:uppercase}
+.swap>*{grid-area:1/1;transition:opacity .28s .08s,transform .45s var(--out) .04s,filter .28s .08s,visibility 0s}
+.swap>.p{opacity:0;transform:translateY(55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
+html[data-mode=project] .swap>.p{opacity:1;transform:none;filter:none;visibility:visible;transition-delay:.08s,.04s,.08s,0s}
+html[data-mode=project] .swap>.h{opacity:0;transform:translateY(-55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
+.name{flex:1;text-align:left;padding-left:4px}
+.name .h{overflow:hidden;justify-self:start;height:20px;line-height:20px;white-space:pre}
+.name i{display:inline-block;font-style:normal;text-shadow:0 20px currentColor;transition:transform .5s var(--out);transition-delay:calc(var(--i)*18ms)}
+@media(hover:hover){.name:hover i{transform:translateY(-20px)}}
+.name .p{display:flex;gap:10px;white-space:nowrap}
+.name em{font-style:normal;color:var(--mute)}
+.keys>*{display:flex}
+.key{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;color:var(--mute);transition:color .25s,background-color .2s,scale .25s var(--out);text-transform:uppercase}
+.key[aria-pressed=true],.keys .p .key{color:var(--ink)}
+@media(hover:hover){.key:hover{color:var(--ink)}.keys .p .key:hover{background:rgba(255,255,255,.1)}}
+.key:active{scale:.9}
+.app{display:grid;place-items:center;flex:none;width:40px;height:40px;margin-left:8px;border-radius:8px;background:#fff;color:#000;transition:background-color .2s,scale .6s var(--spring) .1s}
+html.boot .app{scale:0}
+.app:active{scale:.92;transition-delay:0s;transition-duration:.2s,.15s}
+@media(hover:hover){.app:hover{background:#ddd}}
+.app svg{transition:transform .55s var(--out)}
+html[data-mode=project] .app svg,html[data-mode=info] .app svg{transform:rotate(135deg)}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.6}
 
-  /* menu: mesmos valores do site de referência */
-  --u: 1px;                                   /* 1 unidade = 1px; escala abaixo de 440px e acima de 1920px */
-  --pill-h: calc(30 * var(--u));
-  --pill-pad: calc(20 * var(--u));
-  --pill-radius: 4px;
-  /* efeito de vidro: mesmo do menu de newlayer.cc (branco 10% + blur 50px) */
-  --pill-blur: 50px;
-  --pill-bg: rgb(255 255 255 / 10%);
-  --pill-bg-accent: rgb(255 255 255 / 16%);
-  --pill-bg-alpha: rgb(255 255 255 / 10%);
-  --icon: rgb(255 255 255 / 35%);
-  --icon-accent: #ffffff;
-  --label: #ffffff;
-  --text-subtle: rgb(255 255 255 / 40%);
-  --line-subtle: rgb(255 255 255 / 8%);
-  --gap-cols: calc(10 * var(--u));
-  --gap-small: calc(10 * var(--u));
-  --gap-medium: calc(20 * var(--u));
-  --gap-large: calc(40 * var(--u));
-  --fs: 10px;
-  --lh: 13px;
-  --page-top: max(24px, calc(env(safe-area-inset-top, 0px) + 12px));
-  --page-side: max(24px, calc(env(safe-area-inset-left, 0px) + 12px), calc(env(safe-area-inset-right, 0px) + 12px));
-  --page-bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 12px));
-  --ease-color: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-toggle: cubic-bezier(0.8, 0, 0.2, 1);
+.info{padding:18px 16px 6px;text-transform:uppercase;max-height:calc(100dvh - 64px - 2*var(--edge));overflow-y:auto;overscroll-behavior:contain;visibility:hidden;transition:visibility 0s .5s;scrollbar-width:none}
+html[data-mode=info] .info{visibility:visible;transition-delay:0s}
+.info section{opacity:0;transform:translateY(14px);transition:opacity .2s,transform .5s var(--out)}
+html[data-mode=info] .info section{opacity:1;transform:none;transition:opacity .4s calc(.1s + var(--i)*.05s),transform .7s var(--out) calc(.08s + var(--i)*.05s)}
+.info h2{color:var(--mute);padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.info section+section{margin-top:20px}
+.info li a,.info li>span{display:flex;justify-content:space-between;gap:12px;padding:2px 0;text-decoration:none}
+.info li a{transition:opacity .2s}
+.info li a span+span{color:var(--mute);text-align:right}
+.info .two{display:grid;grid-template-columns:1fr 1fr}
+@media(hover:hover){.info ul:has(a:hover) a:not(:hover){opacity:.4}}
 
-  --font-ui: "Monument Grotesk Mono Variable", "Geist Mono", ui-monospace, monospace;
-  --font-mark: var(--font-ui);
-
-  --on-dark-muted: rgba(255, 255, 255, 0.42);
-  --on-dark: #f2f2f2;
-  color-scheme: dark;
-}
-@media (max-width: 440px) { :root { --u: calc(100vw / 440); } }
-@media (min-width: 1921px) { :root { --u: calc(100vw / 1920); } }
-
-html, body { height: 100%; }
-body {
-  background: var(--bg);
-  color: var(--on-dark);
-  font-family: var(--font-ui);
-  font-variation-settings: "MONO" 1, "slnt" 0;
-  text-transform: uppercase;
-  overflow: hidden;
-  overscroll-behavior: none;
-  -webkit-font-smoothing: antialiased;
-}
-
-/* ---------- canvas ---------- */
-.stage {
-  position: fixed;
-  inset: 0;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  overflow: hidden;
-  background: var(--bg);
-}
-.stage { contain: strict; }
-.stage.dragging { cursor: grabbing; }
-.tile {
-  position: absolute;
-  left: 0;
-  top: 0;
-  overflow: hidden;
-  background: var(--tile);
-  cursor: pointer;
-  will-change: transform;
-  contain: strict;
-  transition: opacity 0.55s ease;
-}
-.tile img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  object-fit: cover;
-  pointer-events: none;
-  -webkit-user-drag: none;
-}
-.stage.dim .tile { opacity: 0.12; }
-
-/* ---------- ampliação ---------- */
-.lb {
-  position: fixed;
-  z-index: 5;
-  left: 0;
-  top: 0;
-  overflow: hidden;
-  transform-origin: 0 0;
-  background: var(--tile);
-  cursor: zoom-out;
-}
-.lb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  object-fit: cover;
-  -webkit-user-drag: none;
-}
-
-/* ---------- menu ---------- */
-/* nome solto à esquerda (como no arquivo do David Sinclair), pílula Info à direita */
-.menu {
-  position: fixed;
-  z-index: 10;
-  top: var(--page-top);
-  left: var(--page-side);
-  right: var(--page-side);
-  display: flex;
-  justify-content: flex-end;
-  align-items: flex-start;
-  gap: var(--gap-cols);
-  font-family: var(--font-ui);
-  font-size: var(--fs);
-  line-height: var(--lh);
-  letter-spacing: 0.02em;
-  color: var(--label);
-  font-feature-settings: "kern", "liga";
-  pointer-events: none;
-}
-.menu > * { pointer-events: auto; }
-/* nome: camada fixa com mix-blend-mode: difference, igual ao arquivo do David Sinclair */
-.site-header {
-  position: fixed;
-  z-index: 11;
-  top: var(--page-top);
-  left: var(--page-side);
-  mix-blend-mode: difference;
-  pointer-events: auto;
-  height: var(--pill-h);
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-.wordmark-h { margin: 0; font: inherit; line-height: 0; }
-.wordmark {
-  font-family: var(--font-mark);
-  font-weight: 400;
-  font-size: var(--fs);
-  line-height: 1;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--label);
-  text-decoration: none;
-  white-space: nowrap;
-}
-*, *::before, *::after { box-sizing: border-box; }
-button, input { text-transform: inherit; }
-[hidden] { display: none !important; }
-
-/* menu: pílula separada; o painel abaixo cresce como em newlayer.cc */
-.nav { pointer-events: auto; position: relative; }
-.nav-toggle {
-  height: var(--pill-h);
-  padding: 0 12px;
-  display: flex;
-  align-items: center;
-  border: 0;
-  border-radius: var(--pill-radius);
-  background-color: var(--pill-bg-alpha);
-  -webkit-backdrop-filter: blur(var(--pill-blur));
-  backdrop-filter: blur(var(--pill-blur));
-  font: inherit;
-  letter-spacing: 0.01em;
-  color: var(--label);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--ease-color);
-}
-.nav.open .nav-toggle { background-color: var(--pill-bg-accent); }
-@media (hover: hover) { .nav-toggle:hover { background-color: var(--pill-bg-accent); } }
-
-/* conteúdo: escala única de espaços — 4 (entre linhas) · 8 (título → lista) · 24 (entre seções) · 12 (margens laterais) */
-.nav-body {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  width: min(360px, calc(100vw - var(--page-side) * 2));
-}
-/* o vidro é uma camada própria, sem nada animando dentro dele, sem máscara e sem recorte
-   arredondado por cima: é isso que faz o desfoque piscar/sumir no Safari do iPhone */
-.nav-glass {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--pill-radius);
-  background-color: var(--pill-bg-alpha);
-  -webkit-backdrop-filter: blur(var(--pill-blur));
-  backdrop-filter: blur(var(--pill-blur));
-  pointer-events: none;
-}
-/* o texto fica numa camada separada, por cima do vidro; esta caixa só recorta */
-.nav-clip { position: relative; overflow: hidden; }
-.nav-inner {
-  padding: 12px 12px 16px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 24px;
-  max-height: calc(100svh - var(--page-top) - var(--pill-h) - 4px - var(--page-bottom));
-  overflow: hidden auto;
-  overscroll-behavior-y: contain;
-  scrollbar-width: none;
-}
-.nav-inner::-webkit-scrollbar { display: none; }
-.block {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 8px;
-  letter-spacing: 0.01em;
-}
-.block-head {
-  margin: 0;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line-subtle);
-  font: inherit;
-  font-weight: 400;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  color: var(--text-subtle);
-}
-.rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
-.rows.two { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
-.rows li { min-width: 0; }
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  column-gap: 12px;
-  color: var(--label);
-  text-decoration: none;
-}
-.row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--ease-color); }
-.row .end { text-align: right; }
-a.row { cursor: pointer; }
-@media (hover: hover) { a.row:hover > span { color: var(--text-subtle); } }
-.nav-toggle:focus-visible, a.row:focus-visible, .wordmark:focus-visible { outline: 2px solid var(--on-dark); outline-offset: 2px; }
-
-/* ---------- extras ---------- */
-.hint {
-  position: fixed;
-  z-index: 4;
-  left: var(--page-side);
-  bottom: var(--page-bottom);
-  margin: 0;
-  height: var(--pill-h);
-  display: flex;
-  align-items: center;
-  padding: 0 var(--pill-pad);
-  font-size: var(--fs);
-  letter-spacing: 0.01em;
-  color: var(--on-dark-muted);
-  pointer-events: none;
-  transition: opacity 0.6s ease;
-}
-.hint.gone { opacity: 0; }
-.add {
-  position: fixed;
-  z-index: 6;
-  right: var(--page-side);
-  bottom: var(--page-bottom);
-  height: var(--pill-h);
-  border: 0;
-  border-radius: var(--pill-radius);
-  padding: 0 var(--pill-pad);
-  background-color: var(--pill-bg-alpha);
-  -webkit-backdrop-filter: blur(var(--pill-blur));
-  backdrop-filter: blur(var(--pill-blur));
-  color: var(--label);
-  font: inherit;
-  font-family: var(--font-ui);
-  font-size: var(--fs);
-  letter-spacing: 0.01em;
-  cursor: pointer;
-  transition: background-color var(--ease-color);
-}
-@media (hover: hover) { .add:hover { background-color: var(--pill-bg-accent); } }
-.drop {
-  position: fixed;
-  z-index: 20;
-  inset: var(--page-side);
-  border: 1px dashed var(--on-dark-muted);
-  border-radius: var(--pill-radius);
-  display: grid;
-  place-items: center;
-  font-size: var(--fs);
-  letter-spacing: 0.01em;
-  color: var(--on-dark);
-  background: rgba(0, 0, 0, 0.6);
-  pointer-events: none;
-}
-@media (max-width: 600px) { .hint { display: none; } }
-/* ---------- introdução: a página se monta ---------- */
-.wordmark .ch { display: inline-block; white-space: pre; }
-.intro .wordmark .ch { opacity: 0; transform: translateY(60%); filter: blur(4px); }
-.intro .nav, .intro .hint { opacity: 0; transform: translateY(-6px); }
-.intro-on .wordmark .ch {
-  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.5s ease;
-  transition-delay: calc(var(--d, 0) * 1ms);
-}
-.intro-on .nav { transition: opacity 0.5s ease 0.2s, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s, background-color var(--ease-color); }
-.intro-on .hint { transition: opacity 0.6s ease 0.6s, transform 0.6s ease 0.6s; }
-.intro .stage { pointer-events: none; }
-.intro-wait .stage { visibility: hidden; }
-
-@media (prefers-reduced-motion: reduce) {
-  .tile, .pill, .pill-icon, .pill-icon svg, .hint, .proj > span { transition: none; }
-}
+/* sem WebGL: lista simples */
+.plain{display:none}
+.nogl,.nogl body{overflow:auto;height:auto}.nogl #gl,.nogl .keys .p{display:none}
+.nogl .plain{display:block;max-width:900px;margin:0 auto;padding:24px 16px 120px}.nogl .plain section{margin-bottom:64px}.nogl .plain img{width:100%;height:auto;display:block;margin-top:12px;border-radius:12px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}}
 </style>
 </head>
 <body>
+<canvas id="gl" aria-hidden="true"></canvas>
 
+<main>
+  <h1 class="sr">João Sena, Product Designer</h1>
+  <ul id="list" class="sr"></ul>
+  <p class="sr" id="live" aria-live="polite"></p>
+  <div class="plain" id="plain"></div>
+</main>
 
-<div class="stage" id="stage" aria-label="Archive of selected work by João Sena. Drag to explore, click an image to enlarge."></div>
-<div class="lb" id="lb" hidden><img id="lb-img" alt=""></div>
-
-<header class="site-header">
-    <h1 class="wordmark-h"><a class="wordmark" href="./" id="home">João Sena</a></h1>
-  </header>
-<div class="menu" id="menu">
-  <nav class="nav" id="nav" aria-label="Info">
-    <button class="nav-toggle" id="btn-info" type="button" aria-expanded="false" aria-controls="nav-body">
-      <span>Info</span>
-    </button>
-    <div class="nav-body" id="nav-body" hidden><div class="nav-glass" aria-hidden="true"></div><div class="nav-clip"><div class="nav-inner">
-      <section class="block">
-        <h2 class="block-head">Work Experience</h2>
-        <ul class="rows">
-          <li><a class="row" href="https://meiuca.design/" target="_blank" rel="noopener noreferrer"><span>Meiuca</span><span class="end">Specialist Product Designer</span></a></li>
-          <li><a class="row" href="https://www.formandfun.co/" target="_blank" rel="noopener noreferrer"><span>Form &amp; Fun</span><span class="end">Freelancer</span></a></li>
-          <li><a class="row" href="https://www.btgpactual.com/" target="_blank" rel="noopener noreferrer"><span>BTG Pactual</span><span class="end">Product Designer</span></a></li>
-          <li><a class="row" href="https://avenue.us/" target="_blank" rel="noopener noreferrer"><span>Avenue</span><span class="end">Product Designer</span></a></li>
-          <li><a class="row" href="https://www.monks.com/" target="_blank" rel="noopener noreferrer"><span>Monks</span><span class="end">Product Designer</span></a></li>
-          <li><a class="row" href="https://rga.com/" target="_blank" rel="noopener noreferrer"><span>R/GA</span><span class="end">Experience Designer</span></a></li>
-          <li><a class="row" href="https://try.com.br/" target="_blank" rel="noopener noreferrer"><span>Try</span><span class="end">Experience Designer</span></a></li>
-        </ul>
-      </section>
-      <section class="block">
-        <h2 class="block-head">Selected Clients</h2>
-        <ul class="rows two">
-          <li class="row"><span>Banco Next</span></li>
-          <li class="row"><span>Bradesco</span></li>
-          <li class="row"><span>Discord</span></li>
-          <li class="row"><span>Google</span></li>
-          <li class="row"><span>Johnson &amp; Johnson</span></li>
-          <li class="row"><span>Maker's Mark</span></li>
-          <li class="row"><span>Mastercard</span></li>
-          <li class="row"><span>Microsoft</span></li>
-          <li class="row"><span>Toyota</span></li>
-          <li class="row"><span>Visa</span></li>
-          <li class="row"><span>Waze</span></li>
-          <li class="row"><span>YouTube Music</span></li>
-        </ul>
-      </section>
-      <section class="block">
-        <h2 class="block-head">Contact</h2>
-        <ul class="rows">
-          <li><a class="row" id="mail" href="#"><span id="mail-text" style="user-select:all"></span></a></li>
-          <li><a class="row" href="https://www.linkedin.com/in/senadegusmao/" target="_blank" rel="noopener noreferrer"><span>LinkedIn</span></a></li>
-          <li><a class="row" href="https://www.instagram.com/jvsena/" target="_blank" rel="noopener noreferrer"><span>Instagram</span></a></li>
-        </ul>
-      </section>
-    </div></div></div>
-  </nav>
-</div>
-<noscript><div style="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font:10px/13px monospace;text-transform:uppercase;color:#f2f2f2">João Sena — Product Designer, São Paulo. Designer with 8+ years of experience in digital product design, working across design consultancies and in-house teams to craft innovative and disruptive products. Enable JavaScript to explore the archive.</div></noscript>
-<p class="hint" id="hint">Drag to explore · click to enlarge</p>
-
-<script src="app.js"></script>
-
+<nav class="bar" id="bar" aria-label="Menu">
+  <div class="info" id="info">
+    <section style="--i:0"><h2 data-t="exp">Work experience</h2><ul id="exp">
+      <li><a href="https://meiuca.design/" target="_blank" rel="noopener noreferrer"><span>Meiuca</span><span>Specialist Product Designer</span></a></li>
+      <li><a href="https://www.formandfun.co/" target="_blank" rel="noopener noreferrer"><span>Form &amp; Fun</span><span>Freelancer</span></a></li>
+      <li><a href="https://www.btgpactual.com/" target="_blank" rel="noopener noreferrer"><span>BTG Pactual</span><span>Product Designer</span></a></li>
+      <li><a href="https://avenue.us/" target="_blank" rel="noopener noreferrer"><span>Avenue</span><span>Product Designer</span></a></li>
+      <li><a href="https://www.monks.com/" target="_blank" rel="noopener noreferrer"><span>Monks</span><span>Product Designer</span></a></li>
+      <li><a href="https://rga.com/" target="_blank" rel="noopener noreferrer"><span>R/GA</span><span>Experience Designer</span></a></li>
+      <li><a href="https://try.com.br/" target="_blank" rel="noopener noreferrer"><span>Try</span><span>Experience Designer</span></a></li>
+    </ul></section>
+    <section style="--i:1"><h2 data-t="cli">Selected clients</h2><ul id="cli" class="two">
+      <li><span>Banco Next</span></li>
+      <li><span>Bradesco</span></li>
+      <li><span>Discord</span></li>
+      <li><span>Google</span></li>
+      <li><span>Johnson &amp; Johnson</span></li>
+      <li><span>Maker’s Mark</span></li>
+      <li><span>Mastercard</span></li>
+      <li><span>Microsoft</span></li>
+      <li><span>Toyota</span></li>
+      <li><span>Visa</span></li>
+      <li><span>Waze</span></li>
+      <li><span>YouTube Music</span></li>
+    </ul></section>
+    <section style="--i:2"><h2 data-t="con">Contact</h2><ul id="con">
+      <li><a id="mail" href="#"><span></span></a></li>
+      <li><a href="https://www.linkedin.com/in/senadegusmao/" target="_blank" rel="noopener noreferrer"><span>LinkedIn</span></a></li>
+      <li><a href="https://www.instagram.com/jvsena/" target="_blank" rel="noopener noreferrer"><span>Instagram</span></a></li></ul></section>
+  </div>
+  <div class="row">
+    <div class="fill" id="fill"></div>
+    <button class="name swap" id="name"><span class="h" id="wm"></span><span class="p"><span id="bt"></span><em id="bc"></em></span></button>
+    <div class="keys swap">
+      <div class="h"><button class="key" id="pt" aria-label="Português">PT</button><button class="key" id="en" aria-label="English">EN</button></div>
+      <div class="p">
+        <button class="key" id="up"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 13.5v-11M3.5 7 8 2.5 12.5 7"/></svg></button>
+        <button class="key" id="dn"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9"/></svg></button>
+      </div>
+    </div>
+    <button class="app" id="app"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 2.5v13M2.5 9h13"/></svg></button>
+  </div>
+</nav>
+<noscript><div style="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font:10px/13px monospace;text-transform:uppercase;color:#f2f2f2">João Sena — Product Designer, São Paulo. Designer with 8+ years of experience in digital product design, working across design consultancies and in-house teams to craft innovative and disruptive products. Enable JavaScript to explore the work.</div></noscript>
+<script src="data.js?v=20261229"></script>
+<script src="app.js?v=20261229"></script>
 </body>
 </html>
