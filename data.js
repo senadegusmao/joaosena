@@ -44,6 +44,6 @@ const WIDE_SET = new Set([0, 3, 8, 11, 12, 17, 22, 25, 26, 28, 29, 30, 31, 32, 3
 // imagens que têm a versão de 2800 px (-l)
 const BIG = new Set([...WIDE_SET, 23, 24, 27, 33, 37, 38]);
 const T = {
-  pt: { exp: 'Experiência', cli: 'Clientes', con: 'Contato', open: 'Informações e contato', close: 'Fechar', up: 'Imagem anterior', dn: 'Próxima imagem', of: 'de', on: 'Ligar o som', off: 'Desligar o som', full: 'Tela cheia', small: 'Sair da tela cheia', home: 'João Sena, início' },
-  en: { exp: 'Work experience', cli: 'Selected clients', con: 'Contact', open: 'Info and contact', close: 'Close', up: 'Previous image', dn: 'Next image', of: 'of', on: 'Turn sound on', off: 'Turn sound off', full: 'Full screen', small: 'Exit full screen', home: 'João Sena, home' },
+  pt: { exp: 'Experiência', con: 'Contato', open: 'Informações e contato', close: 'Fechar', up: 'Imagem anterior', dn: 'Próxima imagem', of: 'de', on: 'Ligar o som', off: 'Desligar o som', full: 'Tela cheia', small: 'Sair da tela cheia', home: 'João Sena, início' },
+  en: { exp: 'Work experience', con: 'Contact', open: 'Info and contact', close: 'Close', up: 'Previous image', dn: 'Next image', of: 'of', on: 'Turn sound on', off: 'Turn sound off', full: 'Full screen', small: 'Exit full screen', home: 'João Sena, home' },
 };
