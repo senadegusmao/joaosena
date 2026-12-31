@@ -151,9 +151,11 @@ function heroRect(ar) {
    parado: um <video> comum por cima da cena, que a placa de vídeo exibe sozinha (nenhum quadro de JS).
    em movimento: o vídeo pausa e o quadro atual vira textura, uma única vez, para as molas levarem.
    nunca decodifica vídeo e anima a cena ao mesmo tempo: é isso que mantém as transições em 60 fps ---------- */
-const reels = [], snd = $('snd'), net = navigator.connection || {};
-let sound = false;
-for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0 }); }
+const reels = [], stage = $('stage'), ctl = $('ctl'), snd = $('snd'), fsb = $('fs'), net = navigator.connection || {};
+// sound: o que a pessoa quer (ligado de início) · blocked: o navegador só deixou tocar mudo até o primeiro clique
+let sound = true, blocked = false, eat = 0;
+const audible = () => sound && !blocked;
+for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, free: false, src: false }); }
 // a melhor versão que o aparelho decodifica por hardware; sem hardware, H.264, a mais leve de decodificar
 const codecs = (async () => {
   if (net.saveData || /2g|3g/.test(net.effectiveType || '')) return ['lite', 'h264'];
@@ -166,8 +168,7 @@ const codecs = (async () => {
   }
   return [...hw, ...sw, 'lite'];
 })();
-function mount(r) {
-  if (r.el) return;
+for (const r of reels) {
   const el = r.el = document.createElement('video');
   el.className = 'reel'; el.muted = el.defaultMuted = true; el.loop = el.playsInline = true; el.preload = 'auto';
   el.disablePictureInPicture = el.disableRemotePlayback = true; el.setAttribute('aria-hidden', 'true');
@@ -176,22 +177,34 @@ function mount(r) {
   el.addEventListener('error', () => { if (r.list && r.q < r.list.length - 1) { r.q++; load(r, el.currentTime); } });
   // rede que não acompanha: continua do mesmo ponto na versão leve
   el.addEventListener('waiting', () => { clearTimeout(r.stall); r.stall = setTimeout(() => {
-    const lite = r.list.indexOf('lite'); if (!r.live || el.readyState > 2 || lite <= r.q) return;
+    if (!r.list || !r.live) return; const lite = r.list.indexOf('lite'); if (el.readyState > 2 || lite <= r.q) return;
     if (r.shown) grab(r); r.q = lite; load(r, el.currentTime);
   }, 2500); });
-  cv.after(el);
-  codecs.then(l => { r.list = l; load(r); });
+  el.addEventListener('webkitendfullscreen', () => { if (r.live) play(r); }); // o iPhone pausa ao sair do player dele
+  stage.prepend(el);
 }
+function mount(r) { if (r.src) return; r.src = true; codecs.then(l => { r.list = l; load(r); }); }
 function load(r, at = 0) {
   r.ready = false; const el = r.el; el.src = `video/${r.name}.${r.list[r.q]}.mp4?v=1`;
   if (at) el.addEventListener('loadedmetadata', () => { el.currentTime = at; }, { once: true });
   if (r.live) play(r); wake();
 }
 function play(r, asked) {
-  const el = r.el; if (!r.list || (calm.matches && !asked && !sound)) return; // movimento reduzido: só toca se pedirem
-  el.muted = !sound; if (sound) { el.volume = 0; ramp(r, 1, 600); }
-  const p = el.play(); if (p) p.catch(e => { if (e.name === 'NotAllowedError' && !el.muted) { sound = false; ui(); play(r, asked); } });
+  const el = r.el; if (asked) r.asked = true;
+  if (!r.list || (calm.matches && !r.asked)) return; // movimento reduzido: só toca se pedirem
+  blocked = false; el.muted = !sound; if (sound) { if (el.paused) el.volume = 0; ramp(r, 1, 600); }
+  const p = el.play(); ui();
+  if (p) p.catch(e => { // som automático recusado: começa mudo e liga no primeiro clique, toque ou tecla
+    if (e.name !== 'NotAllowedError' || el.muted) return;
+    r.hush++; blocked = true; el.muted = true; ui(); if (r.live) el.play().catch(() => {});
+  });
 }
+function gesture() {
+  for (const r of reels) if (!r.free) { r.free = true; if (r.el.paused) { r.el.play().catch(() => {}); r.el.pause(); } } // o Safari libera o som por elemento, e só dentro de um gesto
+  const r = reelOpen(); if (blocked && r && r.live) { eat = performance.now(); play(r, true); }
+}
+for (const e of ['mousedown', 'touchend', 'keydown']) document.addEventListener(e, gesture, { capture: true, passive: true });
+for (const e of ['click', 'keyup']) addEventListener(e, () => setTimeout(() => { eat = 0; }));
 function ramp(r, v, ms, done) {
   const el = r.el, id = ++r.hush, a = el.volume, t0 = performance.now();
   const f = () => { if (id !== r.hush) return; const k = clamp((performance.now() - t0) / ms, 0, 1); el.volume = clamp(mix(a, v, k * k * (3 - 2 * k)), 0, 1); if (k < 1) requestAnimationFrame(f); else if (done) done(); };
@@ -205,10 +218,33 @@ function cue(c) {
   if (!r.live && r.el.currentTime > .05) { r.ready = r.held = false; r.el.currentTime = 0; }
 }
 function setSound(on) {
-  const r = reelOpen(); if (!r || !r.el) return; sound = on; ui();
-  if (!on) return ramp(r, 0, 220, () => { r.el.muted = true; });
-  play(r, true);
+  const r = reelOpen(); if (!r || performance.now() - eat < 1500) return; // este mesmo clique acabou de ligar o som
+  sound = on; if (on) return play(r, true);
+  blocked = false; ui(); ramp(r, 0, 220, () => { r.el.muted = true; });
 }
+/* tela cheia: o palco leva o vídeo e os nossos botões; no iPhone, que não permite isso, abre o player do sistema */
+const full = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+let fsAt = 0;
+function toggleFull() {
+  if (full()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  const r = reelOpen(), go = stage.requestFullscreen || stage.webkitRequestFullscreen; if (!r) return;
+  if (!go) { if (r.el.webkitEnterFullscreen) try { r.el.webkitEnterFullscreen(); } catch {} return; }
+  const p = go.call(stage, { navigationUI: 'hide' });
+  if (p) p.then(() => small && screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+}
+for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { fsAt = performance.now(); ui(); poke(); wake(); });
+// controles: aparecem com o mouse sobre o vídeo e somem quando ele sai ou descansa; no toque, um toque os mostra
+let restT = 0;
+const rest = () => { clearTimeout(restT); for (const e of [ctl, stage]) e.classList.remove('show'); };
+function poke() {
+  if (!ctl.classList.contains('show')) for (const e of [ctl, stage]) e.classList.add('show');
+  clearTimeout(restT); restT = setTimeout(() => ctl.matches(':hover') && !coarse.matches ? poke() : rest(), 2600);
+}
+const coarse = matchMedia('(hover:none)');
+stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') poke(); });
+stage.addEventListener('pointerup', e => { if (e.target !== stage || e.button) return; if (e.pointerType === 'mouse') setSound(!audible()); else poke(); });
+ctl.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !full() && e.relatedTarget !== cv) rest(); });
+ctl.addEventListener('click', e => { if (e.detail) { document.activeElement.blur(); poke(); } }); // clique não deixa foco: senão os botões não sumiriam
 function grab(r) {
   if (!r.tex) {
     gl.bindTexture(gl.TEXTURE_2D, r.tex = gl.createTexture());
@@ -237,7 +273,7 @@ function reelFrame(now) {
     const still = near && c.h.x === 1 && c.o.x === 1 && c.pos.x === 0;
     if (near) {
       open = true; const box = W + 'x' + H;
-      if (box !== sndBox) { sndBox = box; const q = heroRect(REEL), m = W < 700 ? 4 : 10; snd.style.left = q.x + q.w / 2 - 44 - m + 'px'; snd.style.top = q.y + q.h / 2 - 44 - m + 'px'; }
+      if (box !== sndBox) { sndBox = box; const q = heroRect(REEL), m = W < 700 ? 4 : 10; ctl.style.left = q.x + q.w / 2 - 88 - m + 'px'; ctl.style.top = q.y + q.h / 2 - 44 - m + 'px'; }
     }
     if (near && !r.live) { r.live = true; if (!document.hidden) play(r); }
     const show = near && r.ready;
@@ -247,7 +283,7 @@ function reelFrame(now) {
     r.solid = show && now - r.shown > 240; if (show && !r.solid) live = true;
     if (r.held && c.i !== cur && c.h.x < .02) r.held = false;
   }
-  if (open !== sndOn) { sndOn = open; snd.classList.toggle('on', open); }
+  if (open !== sndOn) { sndOn = open; ctl.classList.toggle('on', open); if (!open) { rest(); if (full()) toggleFull(); } }
   return live;
 }
 
@@ -372,7 +408,7 @@ function hit(x, y) {
 }
 // passar o mouse já começa a baixar o vídeo: ao abrir, ele entra tocando
 let warmT = 0;
-function warm(i) { clearTimeout(warmT); const r = i >= 0 && cards[i].reel; if (r && !r.el && !net.saveData) warmT = setTimeout(() => mount(r), 90); }
+function warm(i) { clearTimeout(warmT); const r = i >= 0 && cards[i].reel; if (r && !r.src && !net.saveData) warmT = setTimeout(() => mount(r), 90); }
 const onReel = (x, y) => { if (!reelOpen()) return false; const q = heroRect(REEL); return Math.abs(x - q.x) <= q.w / 2 && Math.abs(y - q.y) <= q.h / 2; };
 function setHover(i) {
   if (i === hover) return; hover = i; cv.classList.toggle('over', i >= 0); warm(i);
@@ -392,7 +428,7 @@ function pick(x, y) {
     setHover(i); hot(i < 0 && onReel(x, y));
   } else setHover(-1);
 }
-const hot = on => { cv.classList.toggle('reeling', on); snd.classList.toggle('hot', on); };
+const hot = on => { cv.classList.toggle('reeling', on); on ? poke() : rest(); };
 
 let down = null;
 const seen = () => { drift = false; };
@@ -433,8 +469,8 @@ function release(e) {
   } else if (!D.moved && e.type === 'pointerup') tap(e.clientX, e.clientY, D.touch);
 }
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
-document.addEventListener('pointerleave', () => { lastPt = null; setHover(-1); });
-cv.addEventListener('pointerleave', () => { if (!down) { lastPt = null; setHover(-1); } });
+document.addEventListener('pointerleave', e => { lastPt = null; setHover(-1); if (e.pointerType === 'mouse') rest(); });
+cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !ctl.contains(e.relatedTarget)) rest(); if (!down) { lastPt = null; setHover(-1); } });
 
 function tap(x, y, touch) {
   if (mode === 'info') return toggleInfo();
@@ -442,13 +478,13 @@ function tap(x, y, touch) {
   if (mode !== 'project') return;
   let i = -1; for (const c of cards) { const t = thumbs[c.i]; if (c.i !== cur && Math.abs(x - t.x) <= t.w / 2 + gap / 2 && y <= top0 + t.h + (touch ? 8 : 0)) i = c.i; }
   if (i >= 0) return openP(i);
-  if (onReel(x, y)) return setSound(!sound);
+  if (onReel(x, y)) return touch ? ctl.classList.contains('show') ? rest() : poke() : setSound(!audible());
   const c = cards[cur], r = heroRect(c.slides[c.k].ar);
   if (Math.abs(x - r.x) > r.w / 2 + 8 || Math.abs(y - r.y) > r.h / 2 + 8) closeP();
 }
 let wl = 0, wt = 0, ws = 0, wa = 0;
 addEventListener('wheel', e => {
-  if ($('info').contains(e.target)) return; e.preventDefault(); seen(); lastPt = e.target === cv ? [e.clientX, e.clientY] : null;
+  if ($('info').contains(e.target)) return; e.preventDefault(); if (full()) return; seen(); lastPt = e.target === cv ? [e.clientX, e.clientY] : null;
   const m = e.deltaMode ? 24 : 1, dy = (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * m;
   if (mode === 'home') { base += clamp(dy, -160, 160) * .055; aim(); return; }
   if (mode !== 'project') return;
@@ -507,7 +543,8 @@ function ui() {
     $('fill').style.transform = `translateX(${((c.k + 1) / n - 1) * 100}%)`;
     $('live').textContent = `${c.p[lang][0]}, ${c.k + 1} ${t.of} ${n}`;
   } else if (ready) $('fill').style.transform = 'translateX(-100%)';
-  snd.setAttribute('aria-pressed', sound); snd.setAttribute('aria-label', sound ? t.off : t.on);
+  snd.setAttribute('aria-pressed', audible()); snd.setAttribute('aria-label', audible() ? t.off : t.on);
+  fsb.setAttribute('aria-pressed', !!full()); fsb.setAttribute('aria-label', full() ? t.small : t.full);
   $('app').setAttribute('aria-label', mode === 'home' ? t.open : t.close); $('app').setAttribute('aria-expanded', mode === 'info');
   $('name').setAttribute('aria-label', t.home); $('up').setAttribute('aria-label', t.up); $('dn').setAttribute('aria-label', t.dn);
 }
@@ -532,13 +569,14 @@ const yawTurn = i => Math.round((base + mx * 27 - PROJECTS[i].a) / SPAN) * SPAN;
 $('pt').onclick = () => setLang('pt'); $('en').onclick = () => setLang('en');
 $('app').onclick = () => mode === 'project' ? closeP() : toggleInfo();
 $('name').onclick = () => mode === 'project' ? closeP() : mode === 'info' ? toggleInfo() : (seen(), base = Math.round((base + mx * 27) / SPAN) * SPAN - mx * 27, aim());
-snd.onclick = () => setSound(!sound);
+snd.onclick = () => setSound(!audible()); fsb.onclick = toggleFull;
 $('up').onclick = () => nav(-1); $('dn').onclick = () => nav(1);
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key;
+  if (reelOpen()) { if (k === 'm' || k === 'M') return setSound(!audible()); if (k === 'f' || k === 'F') return toggleFull(); }
+  if (full() || (k === 'Escape' && performance.now() - fsAt < 400)) return; // em tela cheia o Esc só sai dela
   if (k === 'Escape') { if (mode === 'project') closeP(); else if (mode === 'info') toggleInfo(); return; }
   if (mode === 'project') {
-    if (k === 'm' || k === 'M') setSound(!sound);
     if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); nav(k === 'ArrowDown' ? 1 : -1); }
     if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); openP((cur + (k === 'ArrowRight' ? 1 : -1) + N) % N); }
   } else if (mode === 'home' && (k === 'ArrowRight' || k === 'ArrowLeft')) { seen(); base += k === 'ArrowRight' ? 17 : -17; aim(); }
