@@ -242,7 +242,7 @@ function poke() {
 }
 const coarse = matchMedia('(hover:none)');
 stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') poke(); });
-stage.addEventListener('pointerup', e => { if (e.target !== stage || e.button) return; if (e.pointerType === 'mouse') setSound(!audible()); else poke(); });
+stage.addEventListener('pointerup', e => { if (e.target === stage && e.pointerType !== 'mouse') poke(); });
 ctl.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !full() && e.relatedTarget !== cv) rest(); });
 ctl.addEventListener('click', e => { if (e.detail) { document.activeElement.blur(); poke(); } }); // clique não deixa foco: senão os botões não sumiriam
 function grab(r) {
@@ -428,7 +428,7 @@ function pick(x, y) {
     setHover(i); hot(i < 0 && onReel(x, y));
   } else setHover(-1);
 }
-const hot = on => { cv.classList.toggle('reeling', on); on ? poke() : rest(); };
+const hot = on => { on ? poke() : rest(); };
 
 let down = null;
 const seen = () => { drift = false; };
@@ -478,7 +478,7 @@ function tap(x, y, touch) {
   if (mode !== 'project') return;
   let i = -1; for (const c of cards) { const t = thumbs[c.i]; if (c.i !== cur && Math.abs(x - t.x) <= t.w / 2 + gap / 2 && y <= top0 + t.h + (touch ? 8 : 0)) i = c.i; }
   if (i >= 0) return openP(i);
-  if (onReel(x, y)) return touch ? ctl.classList.contains('show') ? rest() : poke() : setSound(!audible());
+  if (onReel(x, y)) return touch && ctl.classList.contains('show') ? rest() : poke(); // o som só muda no botão: um clique duplo na capa não silencia
   const c = cards[cur], r = heroRect(c.slides[c.k].ar);
   if (Math.abs(x - r.x) > r.w / 2 + 8 || Math.abs(y - r.y) > r.h / 2 + 8) closeP();
 }
