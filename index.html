@@ -143,12 +143,10 @@ html[data-note] .keys>.p{opacity:0;transform:translateY(-55%);filter:blur(3px);v
 @media(hover:hover){.name:hover i{transform:translateY(-20px)}}
 .name .p{display:flex;gap:10px;white-space:nowrap}
 .name .label{height:20px;line-height:20px;overflow:hidden}.name .p{align-items:center}
-/* régua: traços de 1 x 12, espalhados por igual entre "Info" e as setas */
-.read{position:absolute;left:60px;right:155px;top:26px;height:12px;display:flex;justify-content:space-between;pointer-events:none}
-html:not([data-mode=project]) .read{transition:left 0s .5s}
-html[data-mode=load] .read{left:90px}
-.read i{width:1px;height:12px;background:var(--ink);opacity:.18;transform:scaleY(0);transition:transform .28s var(--out) calc((8 - var(--i))*12ms)}
-html[data-mode=project]:not([data-note]) .read i,html[data-mode=load]:not(.boot) .read i{transform:none;transition:transform .6s var(--spring) calc(.1s + var(--i)*28ms)}
+/* régua: um traço de 1 x 12 por imagem do projeto aberto, a cada 16 px; se forem muitas, o passo encolhe e cabe */
+.read{position:absolute;left:60px;right:155px;top:26px;height:12px;display:flex;gap:min(15px,calc((100% - var(--n,2)*1px)/max(1,var(--n,2) - 1)));pointer-events:none}
+.read i{flex:none;width:1px;height:12px;background:var(--ink);opacity:.18;transform:scaleY(0);transition:transform .28s var(--out)}
+html[data-mode=project]:not([data-note]) .read i.on{transform:none;transition:transform .6s var(--spring) calc(.1s + var(--i)*40ms)}
 .nogl .read{display:none}
 .keys>*{display:flex}
 .key{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;color:var(--mute);transition:color .25s,background-color .2s,scale .25s var(--out);text-transform:uppercase}
@@ -247,7 +245,7 @@ html[data-mode=info] .me img{scale:1;transition:scale 1.2s var(--out) .1s}
   </div>
 </nav>
 <noscript><div style="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font:10px/13px monospace;text-transform:uppercase;color:#f2f2f2">João Sena — Product Designer, São Paulo. Designer with 8+ years of experience in digital product design, working across design consultancies and in-house teams to craft innovative and disruptive products. Enable JavaScript to explore the work.</div></noscript>
-<script src="data.js?v=20261231k"></script>
-<script src="app.js?v=20261231k"></script>
+<script src="data.js?v=20261231l"></script>
+<script src="app.js?v=20261231l"></script>
 </body>
 </html>

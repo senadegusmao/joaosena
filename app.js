@@ -298,15 +298,16 @@ function reelFrame(now) {
   return live;
 }
 
-/* ---------- régua de progresso, como a do mmt.club ----------
-   9 traços: os percorridos acesos, os próximos apagados. Segue a mesma mola das imagens, então acompanha até o arraste */
-const TICKS = 9, read = $('read'); read.innerHTML = Array.from({ length: TICKS }, (_, i) => `<i style="--i:${i}"></i>`).join('');
-const ticks = [...read.children], lit = spring(0, 16, 2e-3), shownLit = ticks.map(() => -1);
-const mark = (k, n) => Math.round(TICKS * (k + 1) / n); // quantos traços acendem na imagem k de n
+/* ---------- régua de progresso, com os traços do mmt.club ----------
+   um traço por imagem do projeto aberto: os percorridos acesos, os próximos apagados.
+   Segue a mesma mola das imagens, então acompanha até o arraste */
+const TICKS = Math.max(...cards.map(c => c.slides.length)), read = $('read'); read.innerHTML = Array.from({ length: TICKS }, (_, i) => `<i style="--i:${i}"></i>`).join('');
+const ticks = [...read.children], lit = spring(0, 16, 2e-3), shownLit = ticks.map(() => -1); let shownN = -1;
 function ruler() {
-  const c = cards[cur]; if (!c) { if (ready) lit.t = 0; return; }
-  const n = c.slides.length, p = clamp(c.pos.x, 0, n - 1), k = Math.floor(p);
-  lit.t = mix(mark(k, n), mark(Math.min(k + 1, n - 1), n), p - k);
+  const c = cards[cur]; if (!c) { lit.t = 0; return; }
+  const n = c.slides.length; lit.t = clamp(c.pos.x, 0, n - 1) + 1;
+  if (n === shownN) return; shownN = n;
+  read.style.setProperty('--n', n); ticks.forEach((e, i) => e.classList.toggle('on', n > 1 && i < n));
 }
 function drawRuler() {
   for (let i = 0; i < TICKS; i++) { const o = Math.round((.18 + .82 * clamp(lit.x - i, 0, 1)) * 100) / 100; if (o !== shownLit[i]) ticks[i].style.opacity = shownLit[i] = o; }
@@ -653,12 +654,11 @@ async function start() {
     if (again) plain(); else location.reload(); // uma nova tentativa; se cair de novo, lista simples
   });
   blank = upload(new ImageData(1, 1), false);
-  resize(); let n = 0; root.classList.remove('boot');
+  resize(); root.classList.remove('boot');
   { const c = cards[named()]; if (c && c.reel) mount(c.reel); } // link direto: o vídeo vem primeiro
-  const tick = () => { if (ready) return; to(lit, TICKS * ++n / N); };
   const slow = new Promise(r => setTimeout(r, 2200)); // rede lenta: entra com o que já chegou, o resto surge no lugar
   await Promise.race([slow, Promise.all([Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]), ...cards.map(async c => {
-    await loadSlide(face(c), 't'); if (!ready) set(face(c).in, 1); tick();
+    await loadSlide(face(c), 't'); if (!ready) set(face(c).in, 1);
     fetchImg(file(face(c).n, 'g'), true).then(b => { queue.push(() => { c.ghost = upload(b, true); }); wake(); }).catch(() => {});
   })])]);
   ready = true;
