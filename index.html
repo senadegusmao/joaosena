@@ -121,7 +121,7 @@ h1,h2,p{margin:0;font:inherit}
 .snd[aria-pressed=true] .wave,.snd[aria-pressed=false] .cross{stroke-dashoffset:0;opacity:1;transition:stroke-dashoffset .45s var(--out) calc(.08s + var(--i)*.09s),opacity .1s calc(.08s + var(--i)*.09s)}
 .nogl .stage{display:none}
 
-/* barra do mmt.club: 344 x 64, raio 16, preenchimento de progresso, botao branco de 40 */
+/* barra do mmt.club: 344 x 64, raio 16, régua de progresso, botao branco de 40 */
 .bar{position:fixed;z-index:5;font-size:10px;left:50%;bottom:var(--edge);width:344px;margin-left:-172px;
   border-radius:16px;background:rgba(44,44,44,.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
   clip-path:inset(calc(100% - 64px) 0 0 0 round 16px);transition:clip-path .55s var(--drawer),opacity .4s,translate .6s var(--out),background-color .4s}
@@ -130,24 +130,26 @@ html[data-mode=info] .bar{clip-path:inset(0 0 0 0 round 16px);background:rgba(24
 html[data-note] .bar{clip-path:inset(calc(100% - var(--note,64px)) 0 0 0 round 16px);background:rgba(24,24,24,.8)}
 html.boot .bar{opacity:0;translate:0 32px}
 .row{position:relative;height:64px;padding:12px;display:flex;align-items:center;overflow:hidden;border-radius:0 0 16px 16px}
-.fill{position:absolute;inset:0;background:rgba(255,255,255,.1);transform:translateX(-100%);transition:transform .7s var(--out),opacity .5s;pointer-events:none}
 .swap{position:relative;display:grid;height:40px;align-items:center;text-transform:uppercase}
 .swap>*{grid-area:1/1;transition:opacity .28s .08s,transform .45s var(--out) .04s,filter .28s .08s,visibility 0s}
 .swap>.p{opacity:0;transform:translateY(55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
 html[data-mode=project] .swap>.p{opacity:1;transform:none;filter:none;visibility:visible;transition-delay:.08s,.04s,.08s,0s}
 html[data-mode=project] .swap>.h{opacity:0;transform:translateY(-55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
-/* painel do projeto aberto: "Info" fica, contador e setas saem */
+/* painel do projeto aberto: "Info" fica, régua e setas saem */
 html[data-note] .keys>.p{opacity:0;transform:translateY(-55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
-html[data-note] .fill{opacity:0}
-.name em{transition:opacity .28s,transform .45s var(--out),filter .28s}
-html[data-note] .name em{opacity:0;transform:translateX(-8px);filter:blur(3px)}
 .name{flex:1;text-align:left;padding-left:4px}
 .name .h{overflow:hidden;justify-self:start;height:20px;line-height:20px;white-space:pre}
 .name i{display:inline-block;font-style:normal;text-shadow:0 20px currentColor;transition:transform .5s var(--out);transition-delay:calc(var(--i)*18ms)}
 @media(hover:hover){.name:hover i{transform:translateY(-20px)}}
 .name .p{display:flex;gap:10px;white-space:nowrap}
-.name em{font-style:normal;color:var(--mute);line-height:20px}
 .name .label{height:20px;line-height:20px;overflow:hidden}.name .p{align-items:center}
+/* régua: traços de 1 x 12, espalhados por igual entre "Info" e as setas */
+.read{position:absolute;left:60px;right:154px;top:26px;height:12px;display:flex;justify-content:space-between;pointer-events:none}
+html:not([data-mode=project]) .read{transition:left 0s .5s}
+html[data-mode=load] .read{left:90px}
+.read i{width:1px;height:12px;background:var(--ink);opacity:.18;transform:scaleY(0);transition:transform .28s var(--out) calc((8 - var(--i))*12ms)}
+html[data-mode=project]:not([data-note]) .read i,html[data-mode=load]:not(.boot) .read i{transform:none;transition:transform .6s var(--spring) calc(.1s + var(--i)*28ms)}
+.nogl .read{display:none}
 .keys>*{display:flex}
 .key{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;color:var(--mute);transition:color .25s,background-color .2s,scale .25s var(--out);text-transform:uppercase}
 .key[aria-pressed=true],.keys .p .key{color:var(--ink)}
@@ -232,8 +234,8 @@ html[data-mode=info] .me img{scale:1;transition:scale 1.2s var(--out) .1s}
     <section style="--i:2" id="nl"><h2 aria-hidden="true"></h2><a id="na" href="#" target="_blank" rel="noopener noreferrer"><span class="ext"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 9.5l7-7M4 2.5h5.5V8"/></svg></span><span data-t="live">Live site</span></a></section>
   </div>
   <div class="row">
-    <div class="fill" id="fill"></div>
-    <button class="name swap" id="name"><span class="h" id="wm"></span><span class="p"><span class="label"><i style="--i:0">I</i><i style="--i:1">n</i><i style="--i:2">f</i><i style="--i:3">o</i></span><em id="bn"></em></span></button>
+    <div class="read" id="read" aria-hidden="true"></div>
+    <button class="name swap" id="name"><span class="h" id="wm"></span><span class="p"><span class="label"><i style="--i:0">I</i><i style="--i:1">n</i><i style="--i:2">f</i><i style="--i:3">o</i></span></span></button>
     <div class="keys swap">
       <div class="h"><button class="key" id="pt" aria-label="Português">PT</button><button class="key" id="en" aria-label="English">EN</button></div>
       <div class="p">
@@ -245,7 +247,7 @@ html[data-mode=info] .me img{scale:1;transition:scale 1.2s var(--out) .1s}
   </div>
 </nav>
 <noscript><div style="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font:10px/13px monospace;text-transform:uppercase;color:#f2f2f2">João Sena — Product Designer, São Paulo. Designer with 8+ years of experience in digital product design, working across design consultancies and in-house teams to craft innovative and disruptive products. Enable JavaScript to explore the work.</div></noscript>
-<script src="data.js?v=20261231j"></script>
-<script src="app.js?v=20261231j"></script>
+<script src="data.js?v=20261231k"></script>
+<script src="app.js?v=20261231k"></script>
 </body>
 </html>

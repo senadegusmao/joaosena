@@ -298,6 +298,20 @@ function reelFrame(now) {
   return live;
 }
 
+/* ---------- régua de progresso, como a do mmt.club ----------
+   9 traços: os percorridos acesos, os próximos apagados. Segue a mesma mola das imagens, então acompanha até o arraste */
+const TICKS = 9, read = $('read'); read.innerHTML = Array.from({ length: TICKS }, (_, i) => `<i style="--i:${i}"></i>`).join('');
+const ticks = [...read.children], lit = spring(0, 16, 2e-3), shownLit = ticks.map(() => -1);
+const mark = (k, n) => Math.round(TICKS * (k + 1) / n); // quantos traços acendem na imagem k de n
+function ruler() {
+  const c = cards[cur]; if (!c) { if (ready) lit.t = 0; return; }
+  const n = c.slides.length, p = clamp(c.pos.x, 0, n - 1), k = Math.floor(p);
+  lit.t = mix(mark(k, n), mark(Math.min(k + 1, n - 1), n), p - k);
+}
+function drawRuler() {
+  for (let i = 0; i < TICKS; i++) { const o = Math.round((.18 + .82 * clamp(lit.x - i, 0, 1)) * 100) / 100; if (o !== shownLit[i]) ticks[i].style.opacity = shownLit[i] = o; }
+}
+
 /* ---------- quadro ---------- */
 let raf = 0, last = 0;
 function wake() { if (!raf && ready !== null && gl) raf = requestAnimationFrame(frame); }
@@ -351,7 +365,8 @@ function frame(now) {
   if (queue.length) queue.shift()();
   if (drift && mode === 'home' && !calm.matches) { if (FEW) { t0 += dt; base = Math.sin(t0 * .32) * (tall ? 2 : 3); } else base += dt * 1.6; aim(); }
   let live = queue.length > 0 || (drift && mode === 'home' && !calm.matches);
-  for (const s of all) if (step(s, dt, now)) live = true;
+  ruler(); for (const s of all) if (step(s, dt, now)) live = true;
+  drawRuler();
 
   layoutThumbs(); for (const c of cards) pose(c);
   if (reelFrame(now)) live = true;
@@ -523,7 +538,7 @@ function openP(i, quiet) {
   if (prev >= 0) { const c = cards[prev]; leave(c); to(c.h, 0); }
   cur = i; const c = cards[i]; c.hk = 0; c.k = 0; set(c.pos, 0);
   if (first) {
-    cards.forEach(k => { to(k.lit, 0); to(k.fade, 1); });
+    set(lit, 0); cards.forEach(k => { to(k.lit, 0); to(k.fade, 1); });
     to(open, 1); to(dim, 0); to(c.o, 1); to(c.h, 1);
     cards.filter(k => k !== c).sort((a, b) => a.i - b.i).forEach((k, n) => { to(k.o, 1, 40 + n * 28); to(k.h, 0); });
   } else { to(c.o, 1); to(c.h, 1); }
@@ -572,10 +587,9 @@ function toggleNote(on = !noted) {
 function ui() {
   const t = T[lang], c = cards[cur];
   if (c) {
-    const n = c.slides.length; $('bn').textContent = n > 1 ? `${c.k + 1}/${n}` : '';
-    $('fill').style.transform = `translateX(${((c.k + 1) / n - 1) * 100}%)`;
+    const n = c.slides.length;
     $('live').textContent = `${c.p[lang][0]}, ${c.k + 1} ${t.of} ${n}`;
-  } else if (ready) $('fill').style.transform = 'translateX(-100%)';
+  }
   snd.setAttribute('aria-pressed', audible()); snd.setAttribute('aria-label', audible() ? t.off : t.on);
   fsb.setAttribute('aria-pressed', !!full()); fsb.setAttribute('aria-label', full() ? t.small : t.full);
   $('app').setAttribute('aria-label', mode === 'home' ? t.open : t.close); $('app').setAttribute('aria-expanded', mode === 'info');
@@ -641,7 +655,7 @@ async function start() {
   blank = upload(new ImageData(1, 1), false);
   resize(); let n = 0; root.classList.remove('boot');
   { const c = cards[named()]; if (c && c.reel) mount(c.reel); } // link direto: o vídeo vem primeiro
-  const tick = () => { if (ready) return; $('fill').style.transform = `translateX(${(++n / N - 1) * 100}%)`; };
+  const tick = () => { if (ready) return; to(lit, TICKS * ++n / N); };
   const slow = new Promise(r => setTimeout(r, 2200)); // rede lenta: entra com o que já chegou, o resto surge no lugar
   await Promise.race([slow, Promise.all([Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]), ...cards.map(async c => {
     await loadSlide(face(c), 't'); if (!ready) set(face(c).in, 1); tick();
