@@ -149,10 +149,11 @@ function heroRect(ar) {
 
 /* ---------- vídeo ----------
    parado: um <video> comum por cima da cena, que a placa de vídeo exibe sozinha (nenhum quadro de JS).
-   em movimento: o mesmo vídeo vira textura e segue as molas, sem congelar nem cortar. ---------- */
+   em movimento: o vídeo pausa e o quadro atual vira textura, uma única vez, para as molas levarem.
+   nunca decodifica vídeo e anima a cena ao mesmo tempo: é isso que mantém as transições em 60 fps ---------- */
 const reels = [], snd = $('snd'), net = navigator.connection || {};
 let sound = false;
-for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, el: null, tex: null, list: null, q: 0, on: false, ready: false, solid: false, shown: 0, up: 0, box: '', lv: spring(0, 14), hush: 0, stall: 0 }); }
+for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0 }); }
 // a melhor versão que o aparelho decodifica por hardware; sem hardware, H.264, a mais leve de decodificar
 const codecs = (async () => {
   if (net.saveData || /2g|3g/.test(net.effectiveType || '')) return ['lite', 'h264'];
@@ -175,8 +176,8 @@ function mount(r) {
   el.addEventListener('error', () => { if (r.list && r.q < r.list.length - 1) { r.q++; load(r, el.currentTime); } });
   // rede que não acompanha: continua do mesmo ponto na versão leve
   el.addEventListener('waiting', () => { clearTimeout(r.stall); r.stall = setTimeout(() => {
-    const lite = r.list.indexOf('lite'); if (!r.on || el.readyState > 2 || lite <= r.q) return;
-    if (r.ready) grab(r); r.q = lite; load(r, el.currentTime);
+    const lite = r.list.indexOf('lite'); if (!r.live || el.readyState > 2 || lite <= r.q) return;
+    if (r.shown) grab(r); r.q = lite; load(r, el.currentTime);
   }, 2500); });
   cv.after(el);
   codecs.then(l => { r.list = l; load(r); });
@@ -184,7 +185,7 @@ function mount(r) {
 function load(r, at = 0) {
   r.ready = false; const el = r.el; el.src = `video/${r.name}.${r.list[r.q]}.mp4?v=1`;
   if (at) el.addEventListener('loadedmetadata', () => { el.currentTime = at; }, { once: true });
-  if (r.on) play(r); wake();
+  if (r.live) play(r); wake();
 }
 function play(r, asked) {
   const el = r.el; if (!r.list || (calm.matches && !asked && !sound)) return; // movimento reduzido: só toca se pedirem
@@ -197,20 +198,11 @@ function ramp(r, v, ms, done) {
   f();
 }
 const reelOpen = () => { const c = cards[cur]; return mode === 'project' && c && c.reel && c.k === 0 && !c.hk ? c.reel : null; };
-// toca só o vídeo que está aberto e visível; os outros silenciam e param
-function syncReels(fresh) {
-  const now = reelOpen();
-  for (const r of reels) {
-    const want = r === now && !document.hidden;
-    if (want && !r.on) {
-      r.on = true; clearTimeout(r.end); mount(r);
-      if (fresh && r.el.currentTime > .05) { r.ready = false; set(r.lv, 0); r.el.currentTime = 0; }
-      play(r);
-    } else if (!want && r.on) {
-      r.on = false; clearTimeout(r.stall);
-      if (document.hidden) { r.hush++; r.el.pause(); } else { if (sound) ramp(r, 0, 350); r.end = setTimeout(() => r.el.pause(), 900); }
-    }
-  }
+function pause(r) { if (sound && !document.hidden) ramp(r, 0, 180, () => r.el.pause()); else { r.hush++; r.el.pause(); } }
+// ao abrir um projeto com vídeo: baixa e volta ao começo; ele toca quando a capa pousa (reelFrame)
+function cue(c) {
+  const r = c.reel; if (!r) return; mount(r);
+  if (!r.live && r.el.currentTime > .05) { r.ready = r.held = false; r.el.currentTime = 0; }
 }
 function setSound(on) {
   const r = reelOpen(); if (!r || !r.el) return; sound = on; ui();
@@ -223,34 +215,39 @@ function grab(r) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   } else gl.bindTexture(gl.TEXTURE_2D, r.tex);
+  r.held = true;
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, r.el); gl.generateMipmap(gl.TEXTURE_2D);
 }
 let sndBox = '', sndOn = false;
+// leva o <video> pela mesma perspectiva da cena nos últimos pixels do pouso
+function follow(r, still) {
+  const c = r.c, q = heroRect(REEL), st = r.el.style, box = [q.x - q.w / 2, q.y - q.h / 2, q.w, q.h];
+  if (box.join() !== r.box) { r.box = box.join(); st.left = box[0] + 'px'; st.top = box[1] + 'px'; st.width = q.w + 'px'; st.height = q.h + 'px'; }
+  if (still) { st.transform = 'none'; return; }
+  const X = W / 2 - q.x, Y = H / 2 - q.y, a = 2 / q.w, b = -2 / q.h, col = (v, k) => { const w = -v[2] / P * k; return [v[0] * k + X * w, -v[1] * k + Y * w, 0, w]; };
+  st.transform = `matrix3d(${[...col(c.U, a), ...col(c.V, b), 0, 0, 1, 0, ...col(c.C, 1)].map(n => +n.toFixed(8)).join()})`;
+}
 function reelFrame(now) {
-  let live = false, near = false;
+  let live = false, open = false;
   for (const r of reels) {
     const c = r.c, el = r.el; if (!el) continue;
     if (r.off) { el.classList.remove('on'); r.off = false; } // sai um quadro depois de a textura assumir: sem piscar
-    const here = cur === c.i && c.k === 0 && !c.hk && mode === 'project';
-    if (here && c.h.x > .985 && c.o.x > .985 && Math.abs(c.pos.x) < .015) near = true;
-    const still = here && r.ready && c.h.x === 1 && c.o.x === 1 && c.pos.x === 0 && c.pos.t === 0;
-    if (still || near) {
-      const q = heroRect(REEL), box = [q.x - q.w / 2, q.y - q.h / 2, q.w, q.h].join();
-      if (box !== r.box) { r.box = box; const st = el.style; st.left = q.x - q.w / 2 + 'px'; st.top = q.y - q.h / 2 + 'px'; st.width = q.w + 'px'; st.height = q.h + 'px'; }
-      if (near && box !== sndBox) { sndBox = box; const m = W < 700 ? 4 : 10; snd.style.left = q.x + q.w / 2 - 44 - m + 'px'; snd.style.top = q.y + q.h / 2 - 44 - m + 'px'; }
+    const near = cur === c.i && c.k === 0 && !c.hk && mode === 'project' && c.h.x > .985 && c.o.x > .985 && Math.abs(c.pos.x) < .015;
+    const still = near && c.h.x === 1 && c.o.x === 1 && c.pos.x === 0;
+    if (near) {
+      open = true; const box = W + 'x' + H;
+      if (box !== sndBox) { sndBox = box; const q = heroRect(REEL), m = W < 700 ? 4 : 10; snd.style.left = q.x + q.w / 2 - 44 - m + 'px'; snd.style.top = q.y + q.h / 2 - 44 - m + 'px'; }
     }
-    if (still && !r.shown) { r.shown = now; el.classList.add('on'); }
-    const was = r.solid; r.solid = still && now - r.shown > 240;
-    if (!still && r.shown) { r.shown = 0; r.off = true; }
-    r.lv.t = r.ready || (r.tex && r.lv.x) ? 1 : 0;
-    if (r.ready && !r.solid && c.h.x * c.o.x > .02 && Math.abs(c.pos.x) < 1) {
-      if (was || !r.tex || now - r.up > 13) { grab(r); r.up = now; }
-      if (r.on || r.off) live = true;
-    }
-    if (still && !r.solid || r.off || r.lv.x !== r.lv.t) live = true;
+    if (near && !r.live) { r.live = true; if (!document.hidden) play(r); }
+    const show = near && r.ready;
+    if (show) { follow(r, still); if (!r.shown) { r.shown = now; el.classList.add('on'); } }
+    else if (r.shown) { if (r.ready) grab(r); r.shown = 0; r.off = live = true; }
+    if (!near && r.live) { r.live = false; clearTimeout(r.stall); pause(r); }
+    r.solid = show && now - r.shown > 240; if (show && !r.solid) live = true;
+    if (r.held && c.i !== cur && c.h.x < .02) r.held = false;
   }
-  if (near !== sndOn) { sndOn = near; snd.classList.toggle('on', near); }
+  if (open !== sndOn) { sndOn = open; snd.classList.toggle('on', open); }
   return live;
 }
 
@@ -337,8 +334,8 @@ function frame(now) {
     A *= s0.in.x * smooth(0, .8, c.intro.x) * mix(1, 0, info.x * (1 - o));
     const off = Math.min(1, Math.abs(c.d)) * h * o;
     const r = mix(c.sw * .035, mix(6, W < 700 ? 16 : 22, h), o);
-    quad(s0.hi || s0.tex, c.C, c.U, c.V, c.w, c.hh, r, s0.ar, A * (1 - off * off), off * 3, mix(0, .1, o) + (focus === c.i ? .8 : 0), s0.in.x);
-    if (c.reel && c.reel.tex && !c.hk) quad(c.reel.tex, c.C, c.U, c.V, c.w, c.hh, r, REEL, smooth(.15, .85, Math.min(o, h)) * c.reel.lv.x * (1 - off * off), off * 3, .1 * o, 1);
+    quad(s0.hi || s0.tex, c.C, c.U, c.V, c.w, c.hh, r, s0.ar, A * (1 - off * off), off * 3, (c.reel ? 0 : .1 * o) + (focus === c.i ? .8 : 0), s0.in.x);
+    if (c.reel && c.reel.held && !c.hk) quad(c.reel.tex, c.C, c.U, c.V, c.w, c.hh, r, REEL, smooth(.15, .85, Math.min(o, h)) * (1 - off * off), off * 3, 0, 1);
     // na saída, a imagem que estava aberta encolhe junto e se dissolve na capa
     if (c.hk) { const s = c.slides[c.hk], q = Math.min(o, h); quad(s.hi || s.tex, c.C, c.U, c.V, c.w, c.hh, r, s.ar, smooth(.15, .85, q), 0, .1 * o, s.in.x); }
     if (h * o > .01 && c.slides.length > 1) for (let k = 1; k < c.slides.length; k++) {
@@ -478,7 +475,7 @@ function openP(i, quiet) {
     cards.filter(k => k !== c).sort((a, b) => a.i - b.i).forEach((k, n) => { to(k.o, 1, 40 + n * 28); to(k.h, 0); });
   } else { to(c.o, 1); to(c.h, 1); }
   if (mode === 'info') to(info, 0);
-  setMode('project'); syncReels(true); aim(); if (!quiet) url(PROJECTS[i].id);
+  setMode('project'); cue(c); aim(); if (!quiet) url(PROJECTS[i].id);
   setTimeout(() => { if (cur === i) { around(c); trim(); sharpen(); } }, 380);
 }
 function closeP(quiet) {
@@ -486,13 +483,13 @@ function closeP(quiet) {
   to(open, 0); to(c.o, 0); cards.filter(k => k !== c).forEach((k, n) => { to(k.o, 0, 30 + n * 22); to(k.fade, 1); });
   // a câmera gira para receber a imagem de volta à vista
   const off = wrap(c.p.a - (base + mx * 27)); if (Math.abs(off) > 34) base += off - Math.sign(off) * 24;
-  setMode('home'); syncReels(); setHover(-1); aim();
+  setMode('home'); setHover(-1); aim();
   if (!quiet) try { history.replaceState(null, '', location.pathname + location.search); } catch {}
 }
 
 function go(k) {
   const c = cards[cur]; if (c.hk) return; c.k = k; c.pos.w = 9; to(c.pos, k); around(c);
-  syncReels(); hot(false); sharpen(); ui();
+  hot(false); sharpen(); ui();
 }
 function nav(d) {
   if (cur < 0) return; const c = cards[cur], k = c.k + d;
@@ -549,7 +546,7 @@ addEventListener('keydown', e => {
 const route = () => { const i = PROJECTS.findIndex(p => '#' + p.id === location.hash); if (i >= 0) openP(i, true); else if (cur >= 0) closeP(true); };
 addEventListener('popstate', route); addEventListener('hashchange', route);
 addEventListener('resize', () => gl && resize());
-document.addEventListener('visibilitychange', () => { last = 0; syncReels(); if (!document.hidden) wake(); });
+document.addEventListener('visibilitychange', () => { last = 0; for (const r of reels) if (r.live) document.hidden ? pause(r) : play(r); if (!document.hidden) wake(); });
 
 /* ---------- início ---------- */
 let intro = true;
