@@ -161,7 +161,7 @@ const reels = [], stage = $('stage'), ctl = $('ctl'), snd = $('snd'), fsb = $('f
 // sound: o que a pessoa quer (ligado de início) · blocked: o navegador só deixou tocar mudo até o primeiro clique
 let sound = true, blocked = false, eat = 0;
 const audible = () => sound && !blocked;
-for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, from: REEL_AT[c.p.imgs[0]] || 0, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, want: false, t0: 0, free: false, src: false }); }
+for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, from: REEL_AT[c.p.imgs[0]] || 0, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, want: false, stale: false, t0: 0, free: false, src: false }); }
 // a melhor versão que o aparelho decodifica por hardware; sem hardware, H.264, a mais leve de decodificar
 const codecs = (async () => {
   if (net.saveData || /2g|3g/.test(net.effectiveType || '')) return ['lite', 'h264'];
@@ -203,7 +203,7 @@ function load(r, at = r.from) {
 function play(r, asked) {
   const el = r.el; if (asked) r.asked = true;
   if (!r.list || (calm.matches && !r.asked)) return; // movimento reduzido: só toca se pedirem
-  r.want = true; r.t0 = performance.now(); blocked = false; el.muted = !sound; if (sound) { if (el.paused) el.volume = 0; ramp(r, 1, 600); }
+  r.want = true; r.t0 = performance.now(); blocked = false; el.muted = !sound; if (sound) { if (el.paused) el.volume = 0; ramp(r, 1, el.currentTime < r.from + .3 ? 160 : 600); }
   const p = el.play(); ui();
   if (p) p.catch(e => { // som automático recusado: começa mudo e liga no primeiro clique, toque ou tecla
     if (e.name === 'NotAllowedError' && !el.muted) hushed(r);
@@ -212,7 +212,7 @@ function play(r, asked) {
 function hushed(r) { r.hush++; blocked = true; r.el.muted = true; ui(); if (r.live) r.el.play().catch(() => {}); }
 function gesture() {
   for (const r of reels) if (!r.free) { r.free = true; if (r.el.paused && !r.live) { r.el.play().catch(() => {}); r.el.pause(); } } // o Safari libera o som por elemento, e só dentro de um gesto
-  const r = reelOpen(); if (blocked && r && r.live) { eat = performance.now(); play(r, true); }
+  const r = reelOpen(); if (blocked && r && r.live) { eat = performance.now(); r.el.volume = 0; r.el.currentTime = r.from; play(r, true); } // o som chegou agora: o vídeo recomeça junto com ele
 }
 for (const e of ['mousedown', 'touchend', 'keydown']) document.addEventListener(e, gesture, { capture: true, passive: true });
 for (const e of ['click', 'keyup']) addEventListener(e, () => setTimeout(() => { eat = 0; }));
@@ -226,8 +226,10 @@ function pause(r) { r.want = false; if (sound && !document.hidden) ramp(r, 0, 18
 // ao abrir um projeto com vídeo: baixa e volta ao começo; ele toca quando a capa pousa (reelFrame)
 function cue(c) {
   const r = c.reel; if (!r) return; mount(r);
-  if (!r.live && r.el.currentTime > r.from + .05) { r.ready = r.held = false; r.el.currentTime = r.from; }
+  if (!r.live && r.el.currentTime > r.from + .05) rewind(r);
 }
+// saiu de vista: volta ao começo já escondido, e a capa cobre até ele tocar de novo
+function rewind(r) { r.stale = r.ready = r.held = false; r.hush++; r.el.pause(); r.el.currentTime = r.from; }
 function setSound(on) {
   const r = reelOpen(); if (!r || performance.now() - eat < 1500) return; // este mesmo clique acabou de ligar o som
   sound = on; if (on) return play(r, true);
@@ -286,11 +288,15 @@ function reelFrame(now) {
       open = true; const box = W + 'x' + H;
       if (box !== sndBox) { sndBox = box; const q = heroRect(REEL), m = W < 700 ? 4 : 10; ctl.style.left = q.x + q.w / 2 - 88 - m + 'px'; ctl.style.top = q.y + q.h / 2 - 44 - m + 'px'; }
     }
-    if (near && !r.live) { r.live = true; if (!document.hidden) play(r); }
+    if (r.stale && !near && !r.shown && !r.off && cur === c.i && Math.abs(c.pos.x) > .98) rewind(r);
+    if (near && !r.live) { // toda vez que o vídeo volta à tela: do começo e com som
+      r.live = sound = true; if (r.stale) { r.stale = r.ready = false; el.currentTime = r.from; }
+      if (!document.hidden) play(r);
+    }
     const show = near && r.ready;
     if (show) { follow(r, still); if (!r.shown) { r.shown = now; el.classList.add('on'); } }
     else if (r.shown) { if (r.ready) grab(r); r.shown = 0; r.off = live = true; }
-    if (!near && r.live) { r.live = false; clearTimeout(r.stall); pause(r); }
+    if (!near && r.live) { r.live = false; r.stale = true; clearTimeout(r.stall); pause(r); }
     r.solid = show && now - r.shown > 240; if (show && !r.solid) live = true;
     if (r.held && c.i !== cur && c.h.x < .02) r.held = false;
   }
@@ -638,6 +644,8 @@ const route = () => { const i = named(); if (i >= 0) openP(i, true); else if (cu
 addEventListener('popstate', route); addEventListener('hashchange', route);
 addEventListener('resize', () => { if (gl) resize(); if (noted) sizeNote(); });
 document.addEventListener('visibilitychange', () => { last = 0; for (const r of reels) if (r.live) document.hidden ? pause(r) : play(r); if (!document.hidden) wake(); });
+// voltou pelo histórico, com a página guardada na memória: vale como abrir o link de novo
+addEventListener('pageshow', e => { if (e.persisted) for (const r of reels) if (r.live) { sound = true; r.el.currentTime = r.from; if (!document.hidden) play(r); } });
 
 /* ---------- início ---------- */
 let intro = true;
