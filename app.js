@@ -146,7 +146,7 @@ const free = s => { drop(s); if (KEEP) return; if (s.tex) { gl.deleteTexture(s.t
 // só as vizinhas da imagem aberta ficam na GPU; as distantes voltam do cache quando se chega perto
 function around(c) {
   const near = [0, 1, -1, 2, -2].map(d => c.slides[c.k + d]).filter(Boolean);
-  c.slides.forEach((s, k) => { if (k && Math.abs(k - c.k) > 4) free(s); if (s.reel && k && Math.abs(k - c.k) < 3) mount(s.reel); }); // o vídeo do meio do projeto baixa quando se chega perto
+  c.slides.forEach((s, k) => { if (k && Math.abs(k - c.k) > 4) free(s); if (s.reel && k && c.k && Math.abs(k - c.k) < 4) mount(s.reel); }); // o vídeo do meio do projeto baixa quando se chega perto
   near.reduce((q, s) => q.then(() => cards[cur] === c && loadSlide(s)), Promise.resolve());
 }
 function trim() { // solta da GPU as imagens de projetos fechados; as capas da home ficam
@@ -189,10 +189,16 @@ const audible = () => sound && !blocked;
 // c.reel: o vídeo que abre o projeto · s.reel: o de cada imagem, k é a posição dela
 for (const c of cards) c.slides.forEach((s, k) => {
   const name = REELS[s.n]; if (!name) return;
-  reels.push(s.reel = { c, k, name, uhd: REELS_4K.has(s.n), silent: SILENT.has(s.n), from: REEL_AT[s.n] || 0, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, want: false, stale: false, t0: 0, free: false, src: false });
+  reels.push(s.reel = { c, k, name, uhd: REELS_4K.has(s.n), silent: SILENT.has(s.n), from: REEL_AT[s.n] || 0, el: null, tex: null, list: null, q: 0, fell: -1, retry: 3, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, want: false, stale: false, t0: 0, free: false, src: false });
   if (!k) c.reel = s.reel;
 });
 // a melhor versão que o aparelho decodifica por hardware; sem hardware, H.264, a mais leve de decodificar
+// as capas borradas só aparecem no menu: chegam depois da entrada, ou assim que ele abrir
+let ghosts = false;
+function loadGhosts() {
+  if (ghosts) return; ghosts = true;
+  for (const c of cards) fetchImg(file(face(c).n, 'g'), true).then(b => { queue.push(() => { c.ghost = upload(b, true); }); wake(); }).catch(() => {});
+}
 const lists = {}, codecs = uhd => lists[uhd] = lists[uhd] || (async () => {
   if (net.saveData || /2g|3g/.test(net.effectiveType || '')) return ['lite', 'h264'];
   const el = document.createElement('video'), hw = [], sw = [];
@@ -217,7 +223,7 @@ for (const r of reels) {
   // rede que não acompanha: continua do mesmo ponto na versão leve
   el.addEventListener('waiting', () => { clearTimeout(r.stall); r.stall = setTimeout(() => {
     if (!r.list || !r.live) return; const lite = r.list.indexOf('lite'); if (el.readyState > 2 || lite <= r.q) return;
-    if (r.shown) grab(r); r.q = lite; load(r, el.currentTime);
+    if (r.shown) grab(r); r.fell = r.q; r.q = lite; load(r, el.currentTime);
   }, 2500); });
   // há navegador que aceita o som e pausa sozinho logo depois, sem dar erro: segue mudo até o primeiro gesto
   el.addEventListener('pause', () => {
@@ -262,7 +268,10 @@ function cue(c) {
   if (!r.live && r.el.currentTime > r.from + .05) rewind(r);
 }
 // saiu de vista: volta ao começo já escondido, e a capa cobre até ele tocar de novo
-function rewind(r) { r.stale = r.ready = r.held = false; r.hush++; r.el.pause(); r.el.currentTime = r.from; }
+function rewind(r) {
+  r.stale = r.ready = r.held = false; r.hush++; r.el.pause();
+  if (r.fell >= 0 && r.retry-- > 0) { r.q = r.fell; r.fell = -1; load(r); } else r.el.currentTime = r.from; // tinha caído para a versão leve: tenta a melhor de novo
+}
 function setSound(on) {
   const r = reelOpen(); if (!r || r.silent || performance.now() - eat < 1500) return; // este mesmo clique acabou de ligar o som
   sound = on; if (on) return play(r, true);
@@ -621,7 +630,7 @@ function nav(d) {
   if (k >= 0 && k < c.slides.length) go(k); else openP((cur + d + N) % N);
 }
 function toggleInfo() {
-  seen(); const on = mode !== 'info'; to(info, on ? 1 : 0); setHover(-1); setMode(on ? 'info' : 'home'); aim();
+  seen(); loadGhosts(); const on = mode !== 'info'; to(info, on ? 1 : 0); setHover(-1); setMode(on ? 'info' : 'home'); aim();
 }
 
 /* ---------- painel do projeto: nome, descrição e live site ---------- */
@@ -716,7 +725,6 @@ async function start() {
   const slow = new Promise(r => setTimeout(r, 2200)); // rede lenta: entra com o que já chegou, o resto surge no lugar
   await Promise.race([slow, Promise.all([Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]), ...cards.map(async c => {
     await loadSlide(face(c), 't'); if (!ready) set(face(c).in, 1);
-    fetchImg(file(face(c).n, 'g'), true).then(b => { queue.push(() => { c.ghost = upload(b, true); }); wake(); }).catch(() => {});
   })])]);
   ready = true;
   setTimeout(() => {
@@ -731,7 +739,7 @@ async function start() {
     // capa em tamanho cheio também no celular: são só duas e a tela é Retina
     setTimeout(() => cards.reduce((q, c) => q.then(() => small && !FEW ? 0 : loadSlide(face(c))), Promise.resolve())
       .then(() => FEW && cards.flatMap(c => KEEP ? c.slides : c.slides.slice(0, 1)).reduce((q, s) => q.then(() => new Promise(r => idle(r))).then(() => loadSlide(s)), Promise.resolve())), 1300);
-    setTimeout(pull, 3200);
+    setTimeout(pull, 3200); setTimeout(loadGhosts, 1800);
   }, 260);
 }
 start();
