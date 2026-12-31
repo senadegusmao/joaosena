@@ -1,6 +1,8 @@
 {
 const $ = id => document.getElementById(id), root = document.documentElement;
 const N = PROJECTS.length, RAD = Math.PI / 180, SPAN = 172;
+// com poucos projetos a cena é uma vitrine: a câmera passeia pouco e nunca olha para o vazio
+const FEW = N < 5, REACH = FEW ? 8 : 27, LIMIT = 13;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -29,12 +31,14 @@ let mode = 'load', cur = -1, hover = -1, focus = -1, ready = false;
 const yaw = spring(0, 5, .01), pitch = spring(0, 5, .01), dim = spring(0, 11), open = spring(0, 8), info = spring(0, 8);
 let base = 0, mx = 0, my = 0, drift = true;
 
+const slide = n => ({ n, ar: ratio(n), tex: null, hi: null, hiBusy: false, rank: 0, busy: null, in: spring(0, 9) });
+let tall = false;
 const cards = PROJECTS.map((p, i) => ({
-  p, i, o: spring(0, 9.5), h: spring(0, 9.5), pos: spring(0, 9), fade: spring(1, 14), lit: spring(0, 12), intro: spring(0, 3.2),
-  slides: p.imgs.map(n => ({ n, ar: ratio(n), tex: null, hi: null, hiBusy: false, rank: 0, busy: null, in: spring(0, 9) })),
+  p, i, g: p, cover: p.cover ? slide(p.cover) : null, o: spring(0, 9.5), h: spring(0, 9.5), pos: spring(0, 9), fade: spring(1, 14), lit: spring(0, 12), intro: spring(0, 3.2),
+  slides: p.imgs.map(slide),
   k: 0, hk: 0, swap: 0, C: [0, 0, -1], U: [0, 0, 0], V: [0, 0, 0], a: 0, w: 1, hh: 1, ghost: null, reel: null,
 }));
-const lead = c => c.slides[0].ar;
+const face = c => c.cover || c.slides[0], lead = c => face(c).ar; // o que aparece na home
 
 /* ---------- WebGL ---------- */
 const cv = $('gl');
@@ -48,9 +52,9 @@ uniform vec3 C,U,V;uniform vec2 F;out vec2 v;
 void main(){vec2 a=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;v=a;vec3 p=C+U*a.x+V*a.y;gl_Position=vec4(p.xy*F,0.,-p.z);}`;
   const fs = `#version 300 es
 precision highp float;in vec2 v;out vec4 o;
-uniform sampler2D T;uniform vec2 S,K;uniform float R,A,B,E,I;uniform bool G;
+uniform sampler2D T;uniform vec2 S,K;uniform float R,A,B,E,I,Y;uniform bool G;
 void main(){
-  vec2 uv=vec2(.5+.5*v.x*K.x,.5-.5*v.y*K.y);
+  vec2 uv=vec2(.5+.5*v.x*K.x,.5-.5*v.y*K.y+Y*(1.-K.y)*.5);
   if(G){vec4 g=texture(T,uv)*A;
     float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5; // ruído de 1/255 contra faixas no degradê
     o=vec4(max(g.rgb+n/255.*step(.002,g.a),0.),g.a);return;}
@@ -64,7 +68,7 @@ void main(){
   const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(pr));
   gl.useProgram(pr);
-  for (const u of ['C', 'U', 'V', 'F', 'S', 'K', 'R', 'A', 'B', 'E', 'I', 'G']) U[u] = gl.getUniformLocation(pr, u);
+  for (const u of ['C', 'U', 'V', 'F', 'S', 'K', 'R', 'A', 'B', 'E', 'I', 'G', 'Y']) U[u] = gl.getUniformLocation(pr, u);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.bindVertexArray(gl.createVertexArray());
   const x = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -81,7 +85,7 @@ function upload(src, premul) {
   if (src.close) src.close();
   return t;
 }
-// tamanhos em img/: t 640 px · m 1600 px · l 2800 px (ou x, o original, quando não há l) · g já borrada para o fundo
+// tamanhos em img/: t 640 px · m 1920 px · l 3840 px · g já borrada para o fundo
 const file = (n, x) => `img/${String(n).padStart(2, '0')}-${x}.webp`;
 // decodifica fora da thread principal; o envio para a GPU sai um por quadro
 async function fetchImg(url, alpha) {
@@ -105,10 +109,10 @@ function sharpen() {
   sharpT = setTimeout(async () => {
     const c = cards[cur]; if (!c) return; const s = c.slides[c.k], here = () => cards[cur] === c && c.slides[c.k] === s;
     c.slides.forEach((x, k) => { if (Math.abs(k - c.k) > 1) drop(x); });
-    if (s.n >= 39 || s.hi || s.hiBusy || heroRect(s.ar).w * dpr < (s.ar > 1 ? 1600 : 1400) * 1.08) return;
+    if (!BIG.has(s.n) || s.hi || s.hiBusy || heroRect(s.ar).w * dpr < 1920 * 1.04) return;
     s.hiBusy = true;
     try {
-      const b = await fetchImg(file(s.n, BIG.has(s.n) ? 'l' : 'x'));
+      const b = await fetchImg(file(s.n, 'l'));
       if (here()) { queue.push(() => { if (here()) s.hi = upload(b, false); else if (b.close) b.close(); }); wake(); } else if (b.close) b.close();
     } catch {} finally { s.hiBusy = false; }
   }, 650);
@@ -121,7 +125,7 @@ function around(c) {
   near.reduce((q, s) => q.then(() => cards[cur] === c && loadSlide(s)), Promise.resolve());
 }
 function trim() { // solta da GPU as imagens de projetos fechados; as capas da home ficam
-  for (const c of cards) if (c.i !== cur && c.h.x < .01) c.slides.forEach((s, k) => k ? free(s) : drop(s));
+  for (const c of cards) if (c.i !== cur && c.h.x < .01) c.slides.forEach((s, k) => k || c.cover ? free(s) : drop(s));
 }
 
 /* ---------- layout ---------- */
@@ -132,6 +136,7 @@ function resize() {
   gl.viewport(0, 0, cv.width, cv.height);
   P = Math.max(W * .56, H * .42);
   unit = Math.sqrt(W * H) * (W < 700 ? 1.5 : 1.16);
+  tall = W / H < 1.05; for (const c of cards) c.g = tall && c.p.tall ? { ...c.p, ...c.p.tall } : c.p;
   top0 = W < 700 ? 16 : 24; gap = W < 700 ? 5 : 7;
   tw = Math.max(clamp(W * .044, 0, 72), Math.min(44, (W - 32 - (N - 2) * gap) / (N - 1)));
   th = tw / 1.6;
@@ -155,7 +160,7 @@ const reels = [], stage = $('stage'), ctl = $('ctl'), snd = $('snd'), fsb = $('f
 // sound: o que a pessoa quer (ligado de início) · blocked: o navegador só deixou tocar mudo até o primeiro clique
 let sound = true, blocked = false, eat = 0;
 const audible = () => sound && !blocked;
-for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, want: false, t0: 0, free: false, src: false }); }
+for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, from: REEL_AT[c.p.imgs[0]] || 0, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, want: false, t0: 0, free: false, src: false }); }
 // a melhor versão que o aparelho decodifica por hardware; sem hardware, H.264, a mais leve de decodificar
 const codecs = (async () => {
   if (net.saveData || /2g|3g/.test(net.effectiveType || '')) return ['lite', 'h264'];
@@ -189,7 +194,7 @@ for (const r of reels) {
   stage.prepend(el);
 }
 function mount(r) { if (r.src) return; r.src = true; codecs.then(l => { r.list = l; load(r); }); }
-function load(r, at = 0) {
+function load(r, at = r.from) {
   r.ready = false; const el = r.el; el.src = `video/${r.name}.${r.list[r.q]}.mp4?v=1`;
   if (at) el.addEventListener('loadedmetadata', () => { el.currentTime = at; }, { once: true });
   if (r.live) play(r); wake();
@@ -220,7 +225,7 @@ function pause(r) { r.want = false; if (sound && !document.hidden) ramp(r, 0, 18
 // ao abrir um projeto com vídeo: baixa e volta ao começo; ele toca quando a capa pousa (reelFrame)
 function cue(c) {
   const r = c.reel; if (!r) return; mount(r);
-  if (!r.live && r.el.currentTime > .05) { r.ready = r.held = false; r.el.currentTime = 0; }
+  if (!r.live && r.el.currentTime > r.from + .05) { r.ready = r.held = false; r.el.currentTime = r.from; }
 }
 function setSound(on) {
   const r = reelOpen(); if (!r || performance.now() - eat < 1500) return; // este mesmo clique acabou de ligar o som
@@ -305,7 +310,7 @@ function layoutThumbs() {
 }
 // pose de cada cartão = cena 3D → (miniatura → aberto), tudo em espaço de câmera
 function pose(c) {
-  const p = c.p, o = c.o.x, h = c.h.x, k = 1 - c.intro.x;
+  const p = c.g, o = c.o.x, h = c.h.x, k = 1 - c.intro.x;
   const raw = wrap(p.a - yaw.x), a = clamp(raw + k * 26 * Math.sign(raw || 1), -78, 78) * RAD, ph = pitch.x * RAD;
   c.a = Math.abs(raw);
   const r = P * p.r * (1 + k * 1.1), ar = lead(c), sw = unit * p.s * p.r, sh = sw / ar;
@@ -326,23 +331,24 @@ function orient(c, a, p, w, h) {
   c.U[0] = ca * w / 2; c.U[1] = -sa * sp * w / 2; c.U[2] = sa * cp * w / 2;
   c.V[0] = 0; c.V[1] = cp * h / 2; c.V[2] = sp * h / 2;
 }
-function quad(tex, C, u, v, w, h, r, ar, alpha, blur, edge, on) {
+function quad(tex, C, u, v, w, h, r, ar, alpha, blur, edge, on, focus = 0) {
   if (alpha < .004) return;
   const q = w / h, kx = q > ar ? 1 : q / ar, ky = q > ar ? ar / q : 1;
   gl.bindTexture(gl.TEXTURE_2D, tex || blank);
   gl.uniform3f(U.C, C[0], C[1], C[2]); gl.uniform3f(U.U, u[0], u[1], u[2]); gl.uniform3f(U.V, v[0], v[1], v[2]);
   gl.uniform2f(U.S, w / 2, h / 2); gl.uniform2f(U.K, kx, ky);
-  gl.uniform1f(U.R, r); gl.uniform1f(U.A, alpha); gl.uniform1f(U.B, blur); gl.uniform1f(U.E, edge); gl.uniform1f(U.I, tex ? on : 0); gl.uniform1i(U.G, 0);
+  gl.uniform1f(U.R, r); gl.uniform1f(U.A, alpha); gl.uniform1f(U.B, blur); gl.uniform1f(U.E, edge); gl.uniform1f(U.I, tex ? on : 0); gl.uniform1i(U.G, 0); gl.uniform1f(U.Y, focus);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 let blank;
-const order = cards.slice(), far = cards.slice().sort((a, b) => b.p.r - a.p.r);
+const order = cards.slice(), far = cards.slice().sort((a, b) => b.p.r - a.p.r), yawAt = i => cards[i].g.a;
+let t0 = 0;
 
 function frame(now) {
   raf = 0;
   const dt = Math.min(.05, last ? (now - last) / 1000 : 1 / 60); last = now;
   if (queue.length) queue.shift()();
-  if (drift && mode === 'home' && !calm.matches) { base += dt * 1.6; aim(); }
+  if (drift && mode === 'home' && !calm.matches) { if (FEW) { t0 += dt; base = Math.sin(t0 * .32) * (tall ? 2 : 3); } else base += dt * 1.6; aim(); }
   let live = queue.length > 0 || (drift && mode === 'home' && !calm.matches);
   for (const s of all) if (step(s, dt, now)) live = true;
 
@@ -354,7 +360,7 @@ function frame(now) {
 
   // fundo desfocado: texturas já borradas que surgem no lugar de cada imagem
   if (g > .003) {
-    gl.uniform1i(U.G, 1); gl.uniform2f(U.K, 1, 1);
+    gl.uniform1i(U.G, 1); gl.uniform2f(U.K, 1, 1); gl.uniform1f(U.Y, 0);
     for (const c of far) if (c.ghost) {
       const A = g * .32 * (1 - smooth(56, 68, c.a)); if (A < .004) continue;
       const pu = c.U.slice(), pv = c.V.slice(); orient(c, c.sa, c.sp, c.sw * 1.7, c.sh + c.sw * .7);
@@ -369,13 +375,16 @@ function frame(now) {
   order.sort((a, b) => a.rank - b.rank || b.p.r - a.p.r);
   for (const c of order) {
     if (c.reel && c.reel.solid) continue; // o <video> já cobre a imagem
-    const o = c.o.x, h = c.h.x, s0 = c.slides[0], lit = c.lit.x;
-    let A = mix(clamp(1.12 - c.p.r * .34, .5, .8), .07, dim.x * (1 - lit)); A = mix(A, 1, lit);
+    const o = c.o.x, h = c.h.x, s0 = face(c), first = c.slides[0], lit = c.lit.x;
+    let A = mix(clamp(1.12 - c.p.r * .34, .5, .8) + (FEW ? .12 : 0), .07, dim.x * (1 - lit)); A = mix(A, 1, lit);
     A *= 1 - smooth(56, 68, c.a); A = mix(A, 1, Math.min(1, o * 1.6)); A *= mix(1, c.fade.x, o * (1 - h));
     A *= s0.in.x * smooth(0, .8, c.intro.x) * mix(1, 0, info.x * (1 - o));
     const off = Math.min(1, Math.abs(c.d)) * h * o;
     const r = mix(c.sw * .035, mix(6, W < 700 ? 16 : 22, h), o);
-    quad(s0.hi || s0.tex, c.C, c.U, c.V, c.w, c.hh, r, s0.ar, A * (1 - off * off), off * 3, (c.reel ? 0 : .1 * o) + (focus === c.i ? .8 : 0), s0.in.x);
+    // a capa vira a primeira imagem durante o voo; já aberta, só a primeira imagem é desenhada
+    const swap = c.cover && !c.hk && first.tex ? smooth(.12, .7, Math.min(o, h)) * first.in.x : 0;
+    if (swap < .999) quad(s0.hi || s0.tex, c.C, c.U, c.V, c.w, c.hh, r, s0.ar, A * (1 - off * off), off * 3, (c.reel ? 0 : .1 * o) + (focus === c.i ? .8 : 0), s0.in.x, c.p.focus || 0);
+    if (swap) quad(first.hi || first.tex, c.C, c.U, c.V, c.w, c.hh, r, first.ar, swap * (1 - off * off) * mix(1, c.fade.x, o * (1 - h)), off * 3, c.reel ? 0 : .1 * o, 1);
     if (c.reel && c.reel.held && !c.hk) quad(c.reel.tex, c.C, c.U, c.V, c.w, c.hh, r, REEL, smooth(.15, .85, Math.min(o, h)) * (1 - off * off), off * 3, 0, 1);
     // na saída, a imagem que estava aberta encolhe junto e se dissolve na capa
     if (c.hk) { const s = c.slides[c.hk], q = Math.min(o, h); quad(s.hi || s.tex, c.C, c.U, c.V, c.w, c.hh, r, s.ar, smooth(.15, .85, q), 0, .1 * o, s.in.x); }
@@ -396,8 +405,9 @@ function frame(now) {
 /* ---------- câmera e cursor ---------- */
 let lastPt = null, dragging = false;
 function aim() {
+  if (FEW && !dragging) { const l = tall ? 6 : LIMIT; base = clamp(base, -l, l); }
   const k = mode === 'home' ? 1 : .18;
-  yaw.t = base + mx * 27 * k; pitch.t = my * 7 * k; wake();
+  yaw.t = base + mx * REACH * k; pitch.t = my * 7 * k; wake();
 }
 function hit(x, y) {
   const dx = x - W / 2, dy = H / 2 - y, dz = -P;
@@ -452,7 +462,7 @@ cv.addEventListener('pointermove', e => {
   const dtm = Math.max(1, e.timeStamp - down.lt), inst = (mode === 'project' ? e.clientY - down.ly : e.clientX - down.lx) / dtm;
   down.v = mix(down.v, inst, .4); down.lx = e.clientX; down.ly = e.clientY; down.lt = e.timeStamp;
   if (!down.moved) return;
-  if (mode === 'home') { base = down.b - dx / P / RAD * .85; if (down.touch) my = clamp(down.my - dy / H * 2, -1, 1); aim(); }
+  if (mode === 'home') { base = down.b - dx / P / RAD * .85; if (FEW && Math.abs(base) > LIMIT) base = Math.sign(base) * (LIMIT + (Math.abs(base) - LIMIT) * .25); if (down.touch) my = clamp(down.my - dy / H * 2, -1, 1); aim(); }
   else if (mode === 'project') {
     const c = cards[cur], n = c.slides.length - 1; let p = down.p - dy / (H * .92);
     if (p < 0) p *= .3; if (p > n) p = n + (p - n) * .3;
@@ -464,7 +474,7 @@ function release(e) {
   const v = e.timeStamp - D.lt > 80 ? 0 : D.v;
   if (mode === 'home' && D.moved) {
     yaw.w = 5; base -= v * 260 / P / RAD;
-    if (!D.touch) { const n = e.clientX / W * 2 - 1; base += (mx - n) * 27; mx = n; my = e.clientY / H * 2 - 1; }
+    if (!D.touch) { const n = e.clientX / W * 2 - 1; base += (mx - n) * REACH; mx = n; my = e.clientY / H * 2 - 1; }
     aim();
   } else if (mode === 'project' && D.moved) {
     const c = cards[cur]; c.pos.w = 9; const moved = c.pos.t - D.p;
@@ -516,6 +526,7 @@ function openP(i, quiet) {
     to(open, 1); to(dim, 0); to(c.o, 1); to(c.h, 1);
     cards.filter(k => k !== c).sort((a, b) => a.i - b.i).forEach((k, n) => { to(k.o, 1, 40 + n * 28); to(k.h, 0); });
   } else { to(c.o, 1); to(c.h, 1); }
+  loadSlide(c.slides[0]);
   if (mode === 'info') to(info, 0);
   setMode('project'); if (noted) { fillNote(); $('note').getAnimations({ subtree: true }).forEach(x => x.finish()); $('note').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' }); } cue(c); aim(); if (!quiet) url(PROJECTS[i].id);
   setTimeout(() => { if (cur === i) { around(c); trim(); sharpen(); } }, 380);
@@ -524,7 +535,7 @@ function closeP(quiet) {
   if (cur < 0) return; clearTimeout(sharpT); setTimeout(() => cur < 0 && trim(), 1500); const c = cards[cur]; leave(c); cur = -1; hover = -2;
   to(open, 0); to(c.o, 0); cards.filter(k => k !== c).forEach((k, n) => { to(k.o, 0, 30 + n * 22); to(k.fade, 1); });
   // a câmera gira para receber a imagem de volta à vista
-  const off = wrap(c.p.a - (base + mx * 27)); if (Math.abs(off) > 34) base += off - Math.sign(off) * 24;
+  const off = wrap(c.g.a - (base + mx * REACH)); if (Math.abs(off) > 34) base += off - Math.sign(off) * 24;
   toggleNote(false); setMode('home'); setHover(-1); aim();
   if (!quiet) try { history.replaceState(null, '', location.pathname + location.search); } catch {}
 }
@@ -585,13 +596,13 @@ $('wm').innerHTML = [...'João Sena'].map((c, i) => c === ' ' ? ' ' : `<i style=
 $('list').innerHTML = PROJECTS.map(() => '<li><button></button></li>').join('');
 [...$('list').querySelectorAll('button')].forEach((b, i) => {
   b.onclick = () => openP(i);
-  b.onfocus = () => { if (!b.matches(':focus-visible')) return; seen(); focus = i; lastPt = null; if (mode === 'home') { base = PROJECTS[i].a - mx * 27 + yawTurn(i); aim(); } setHover(i === cur ? -1 : i); wake(); };
+  b.onfocus = () => { if (!b.matches(':focus-visible')) return; seen(); focus = i; lastPt = null; if (mode === 'home') { base = yawAt(i) - mx * REACH + yawTurn(i); aim(); } setHover(i === cur ? -1 : i); wake(); };
   b.onblur = () => { focus = -1; setHover(-1); wake(); };
 });
-const yawTurn = i => Math.round((base + mx * 27 - PROJECTS[i].a) / SPAN) * SPAN;
+const yawTurn = i => Math.round((base + mx * REACH - yawAt(i)) / SPAN) * SPAN;
 $('pt').onclick = () => setLang('pt'); $('en').onclick = () => setLang('en');
 $('app').onclick = () => noted ? toggleNote(false) : mode === 'project' ? closeP() : toggleInfo();
-$('name').onclick = () => mode === 'project' ? toggleNote() : mode === 'info' ? toggleInfo() : (seen(), base = Math.round((base + mx * 27) / SPAN) * SPAN - mx * 27, aim());
+$('name').onclick = () => mode === 'project' ? toggleNote() : mode === 'info' ? toggleInfo() : (seen(), base = Math.round((base + mx * REACH) / SPAN) * SPAN - mx * REACH, aim());
 snd.onclick = () => setSound(!audible()); fsb.onclick = toggleFull;
 $('up').onclick = () => nav(-1); $('dn').onclick = () => nav(1);
 addEventListener('keydown', e => {
@@ -604,7 +615,9 @@ addEventListener('keydown', e => {
     if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); openP((cur + (k === 'ArrowRight' ? 1 : -1) + N) % N); }
   } else if (mode === 'home' && (k === 'ArrowRight' || k === 'ArrowLeft')) { seen(); base += k === 'ArrowRight' ? 17 : -17; aim(); }
 });
-const route = () => { const i = PROJECTS.findIndex(p => '#' + p.id === location.hash); if (i >= 0) openP(i, true); else if (cur >= 0) closeP(true); };
+// endereços antigos continuam abrindo o projeto certo
+const named = () => PROJECTS.findIndex(p => [p.id, ...(p.was || [])].includes(location.hash.slice(1)));
+const route = () => { const i = named(); if (i >= 0) openP(i, true); else if (cur >= 0) closeP(true); };
 addEventListener('popstate', route); addEventListener('hashchange', route);
 addEventListener('resize', () => { if (gl) resize(); if (noted) sizeNote(); });
 document.addEventListener('visibilitychange', () => { last = 0; for (const r of reels) if (r.live) document.hidden ? pause(r) : play(r); if (!document.hidden) wake(); });
@@ -626,24 +639,25 @@ async function start() {
   });
   blank = upload(new ImageData(1, 1), false);
   resize(); let n = 0; root.classList.remove('boot');
-  { const c = cards.find(c => '#' + c.p.id === location.hash); if (c && c.reel) mount(c.reel); } // link direto: o vídeo vem primeiro
+  { const c = cards[named()]; if (c && c.reel) mount(c.reel); } // link direto: o vídeo vem primeiro
   const tick = () => { if (ready) return; $('fill').style.transform = `translateX(${(++n / N - 1) * 100}%)`; };
   const slow = new Promise(r => setTimeout(r, 2200)); // rede lenta: entra com o que já chegou, o resto surge no lugar
   await Promise.race([slow, Promise.all([Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]), ...cards.map(async c => {
-    await loadSlide(c.slides[0], 't'); if (!ready) set(c.slides[0].in, 1); tick();
-    fetchImg(file(c.p.imgs[0], 'g'), true).then(b => { queue.push(() => { c.ghost = upload(b, true); }); wake(); }).catch(() => {});
+    await loadSlide(face(c), 't'); if (!ready) set(face(c).in, 1); tick();
+    fetchImg(file(face(c).n, 'g'), true).then(b => { queue.push(() => { c.ghost = upload(b, true); }); wake(); }).catch(() => {});
   })])]);
   ready = true;
   setTimeout(() => {
-    setMode('home'); set(yaw, -34); aim();
+    setMode('home'); set(yaw, FEW ? -13 : -34); aim();
     far.forEach((c, i) => to(c.intro, 1, 60 + i * 70));
-    const linked = PROJECTS.some(p => '#' + p.id === location.hash);
+    const linked = named() >= 0;
     setTimeout(() => { intro = false; if (linked) route(); }, calm.matches ? 0 : linked ? 700 : 1100);
     // depois da entrada: capas em tamanho cheio e, com folga de rede e CPU, o resto no cache
     const idle = window.requestIdleCallback || (f => setTimeout(f, 300));
-    const rest = small || net.saveData ? [] : PROJECTS.flatMap(p => p.imgs.slice(1));
+    const rest = small || net.saveData ? [] : PROJECTS.flatMap(p => p.cover ? p.imgs : p.imgs.slice(1));
     const pull = () => { const k = rest.shift(); if (k === undefined) return; const im = new Image(); im.onload = im.onerror = () => idle(pull); im.src = file(k, 'm'); };
-    if (!small) setTimeout(() => cards.reduce((q, c) => q.then(() => loadSlide(c.slides[0])), Promise.resolve()), 1900);
+    // capa em tamanho cheio também no celular: são só duas e a tela é Retina
+    setTimeout(() => cards.reduce((q, c) => q.then(() => small && !FEW ? 0 : loadSlide(face(c))), Promise.resolve()), 1300);
     setTimeout(pull, 3200);
   }, 260);
 }
