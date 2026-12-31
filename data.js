@@ -10,7 +10,8 @@ const PROJECTS = [
     en: ['Co* Site', 'Website', 'Website for Co*, an AI assistant that gets everyday things done, and how its symbol was built.'] },
   { id: 'avenue', group: 'avenue', imgs: [24, 23, 22, 27, 25, 26, 28, 29], a: -25, y: .21, s: .185, r: 1.1,
     pt: ['Avenue', 'Site', 'Site da Avenue, conta internacional e investimentos: página inicial, menu, câmbio, carteira e cartão.'],
-    en: ['Avenue', 'Website', 'Website for Avenue, international account and investments: home, menu, exchange, portfolio and card.'] },
+    en: ['Avenue', 'Website', 'Website for Avenue, international account and investments: home, menu, exchange, portfolio and card.'],
+    link: ['avenue.us', 'https://avenue.us/'] },
   { id: 'poster', group: 'poster', imgs: [37, 36, 35, 38], a: -9.5, y: -.27, s: .13, r: 1.9,
     pt: ['Pôster', 'Gráfico', 'Série de pôsteres em preto e branco: das curvas em linha ao volume com grão e à peça emoldurada.'],
     en: ['Poster', 'Graphic', 'Black and white poster series: from line curves to grainy volume and the framed piece.'] },
@@ -44,6 +45,6 @@ const WIDE_SET = new Set([0, 3, 8, 11, 12, 17, 22, 25, 26, 28, 29, 30, 31, 32, 3
 // imagens que têm a versão de 2800 px (-l)
 const BIG = new Set([...WIDE_SET, 23, 24, 27, 33, 37, 38]);
 const T = {
-  pt: { exp: 'Experiência', con: 'Contato', open: 'Informações e contato', close: 'Fechar', up: 'Imagem anterior', dn: 'Próxima imagem', of: 'de', on: 'Ligar o som', off: 'Desligar o som', full: 'Tela cheia', small: 'Sair da tela cheia', home: 'João Sena, início' },
-  en: { exp: 'Work experience', con: 'Contact', open: 'Info and contact', close: 'Close', up: 'Previous image', dn: 'Next image', of: 'of', on: 'Turn sound on', off: 'Turn sound off', full: 'Full screen', small: 'Exit full screen', home: 'João Sena, home' },
+  pt: { exp: 'Experiência', con: 'Contato', open: 'Informações e contato', close: 'Fechar', up: 'Imagem anterior', dn: 'Próxima imagem', of: 'de', on: 'Ligar o som', off: 'Desligar o som', full: 'Tela cheia', small: 'Sair da tela cheia', live: 'Live site', info: 'Info', about: 'sobre o projeto', tab: 'abre em nova aba', home: 'João Sena, início' },
+  en: { exp: 'Work experience', con: 'Contact', open: 'Info and contact', close: 'Close', up: 'Previous image', dn: 'Next image', of: 'of', on: 'Turn sound on', off: 'Turn sound off', full: 'Full screen', small: 'Exit full screen', live: 'Live site', info: 'Info', about: 'about the project', tab: 'opens in a new tab', home: 'João Sena, home' },
 };

@@ -478,6 +478,7 @@ function tap(x, y, touch) {
   if (mode !== 'project') return;
   let i = -1; for (const c of cards) { const t = thumbs[c.i]; if (c.i !== cur && Math.abs(x - t.x) <= t.w / 2 + gap / 2 && y <= top0 + t.h + (touch ? 8 : 0)) i = c.i; }
   if (i >= 0) return openP(i);
+  if (noted) return toggleNote(false);
   if (onReel(x, y)) return touch && ctl.classList.contains('show') ? rest() : poke(); // o som só muda no botão: um clique duplo na capa não silencia
   const c = cards[cur], r = heroRect(c.slides[c.k].ar);
   if (Math.abs(x - r.x) > r.w / 2 + 8 || Math.abs(y - r.y) > r.h / 2 + 8) closeP();
@@ -511,7 +512,7 @@ function openP(i, quiet) {
     cards.filter(k => k !== c).sort((a, b) => a.i - b.i).forEach((k, n) => { to(k.o, 1, 40 + n * 28); to(k.h, 0); });
   } else { to(c.o, 1); to(c.h, 1); }
   if (mode === 'info') to(info, 0);
-  setMode('project'); cue(c); aim(); if (!quiet) url(PROJECTS[i].id);
+  setMode('project'); if (noted) { fillNote(); $('note').getAnimations({ subtree: true }).forEach(x => x.finish()); $('note').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' }); } cue(c); aim(); if (!quiet) url(PROJECTS[i].id);
   setTimeout(() => { if (cur === i) { around(c); trim(); sharpen(); } }, 380);
 }
 function closeP(quiet) {
@@ -519,7 +520,7 @@ function closeP(quiet) {
   to(open, 0); to(c.o, 0); cards.filter(k => k !== c).forEach((k, n) => { to(k.o, 0, 30 + n * 22); to(k.fade, 1); });
   // a câmera gira para receber a imagem de volta à vista
   const off = wrap(c.p.a - (base + mx * 27)); if (Math.abs(off) > 34) base += off - Math.sign(off) * 24;
-  setMode('home'); setHover(-1); aim();
+  toggleNote(false); setMode('home'); setHover(-1); aim();
   if (!quiet) try { history.replaceState(null, '', location.pathname + location.search); } catch {}
 }
 
@@ -535,24 +536,41 @@ function toggleInfo() {
   seen(); const on = mode !== 'info'; to(info, on ? 1 : 0); setHover(-1); setMode(on ? 'info' : 'home'); aim();
 }
 
+/* ---------- painel do projeto: nome, descrição e live site ---------- */
+let noted = false;
+function fillNote() {
+  const c = cards[cur]; if (!c) return; const t = T[lang], [title, , about] = c.p[lang], L = c.p.link;
+  $('nt').textContent = title; $('nd').textContent = about; $('nl').hidden = !L;
+  if (L) { $('na').href = L[1]; $('na').setAttribute('aria-label', `${t.live}, ${title} (${t.tab})`); }
+  sizeNote();
+}
+// a barra abre só até a altura do conteúdo
+const sizeNote = () => $('bar').style.setProperty('--note', $('note').offsetHeight + 64 + 'px');
+function toggleNote(on = !noted) {
+  if (on === noted || (on && mode !== 'project')) return; if (on) fillNote();
+  noted = on; root.toggleAttribute('data-note', on); ui();
+}
+
 /* ---------- interface ---------- */
 function ui() {
   const t = T[lang], c = cards[cur];
   if (c) {
-    const n = c.slides.length; $('bt').textContent = c.p[lang][0]; $('bc').textContent = n > 1 ? `${c.k + 1}/${n}` : '';
+    const n = c.slides.length; $('bt').textContent = c.p[lang][0]; $('bn').textContent = n > 1 ? `${c.k + 1}/${n}` : '';
     $('fill').style.transform = `translateX(${((c.k + 1) / n - 1) * 100}%)`;
     $('live').textContent = `${c.p[lang][0]}, ${c.k + 1} ${t.of} ${n}`;
   } else if (ready) $('fill').style.transform = 'translateX(-100%)';
   snd.setAttribute('aria-pressed', audible()); snd.setAttribute('aria-label', audible() ? t.off : t.on);
   fsb.setAttribute('aria-pressed', !!full()); fsb.setAttribute('aria-label', full() ? t.small : t.full);
   $('app').setAttribute('aria-label', mode === 'home' ? t.open : t.close); $('app').setAttribute('aria-expanded', mode === 'info');
-  $('name').setAttribute('aria-label', t.home); $('up').setAttribute('aria-label', t.up); $('dn').setAttribute('aria-label', t.dn);
+  const inP = mode === 'project' && c;
+  $('name').setAttribute('aria-label', inP ? `${c.p[lang][0]}, ${t.about}` : t.home); inP ? $('name').setAttribute('aria-expanded', noted) : $('name').removeAttribute('aria-expanded');
+  $('up').setAttribute('aria-label', t.up); $('dn').setAttribute('aria-label', t.dn);
 }
 function text() {
   root.lang = lang === 'pt' ? 'pt-BR' : 'en'; const t = T[lang];
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = t[e.dataset.t]);
   $('pt').setAttribute('aria-pressed', lang === 'pt'); $('en').setAttribute('aria-pressed', lang === 'en');
-  [...$('list').children].forEach((li, i) => li.firstChild.textContent = PROJECTS[i][lang][0]); ui();
+  [...$('list').children].forEach((li, i) => li.firstChild.textContent = PROJECTS[i][lang][0]); fillNote(); ui();
 }
 const setLang = l => { lang = l; try { localStorage.setItem('lang', l); } catch {} text(); };
 $('wm').innerHTML = [...'João Sena'].map((c, i) => c === ' ' ? ' ' : `<i style="--i:${i}">${c}</i>`).join('');
@@ -567,15 +585,15 @@ $('list').innerHTML = PROJECTS.map(() => '<li><button></button></li>').join('');
 });
 const yawTurn = i => Math.round((base + mx * 27 - PROJECTS[i].a) / SPAN) * SPAN;
 $('pt').onclick = () => setLang('pt'); $('en').onclick = () => setLang('en');
-$('app').onclick = () => mode === 'project' ? closeP() : toggleInfo();
-$('name').onclick = () => mode === 'project' ? closeP() : mode === 'info' ? toggleInfo() : (seen(), base = Math.round((base + mx * 27) / SPAN) * SPAN - mx * 27, aim());
+$('app').onclick = () => noted ? toggleNote(false) : mode === 'project' ? closeP() : toggleInfo();
+$('name').onclick = () => mode === 'project' ? toggleNote() : mode === 'info' ? toggleInfo() : (seen(), base = Math.round((base + mx * 27) / SPAN) * SPAN - mx * 27, aim());
 snd.onclick = () => setSound(!audible()); fsb.onclick = toggleFull;
 $('up').onclick = () => nav(-1); $('dn').onclick = () => nav(1);
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key;
   if (reelOpen()) { if (k === 'm' || k === 'M') return setSound(!audible()); if (k === 'f' || k === 'F') return toggleFull(); }
   if (full() || (k === 'Escape' && performance.now() - fsAt < 400)) return; // em tela cheia o Esc só sai dela
-  if (k === 'Escape') { if (mode === 'project') closeP(); else if (mode === 'info') toggleInfo(); return; }
+  if (k === 'Escape') { if (noted) toggleNote(false); else if (mode === 'project') closeP(); else if (mode === 'info') toggleInfo(); return; }
   if (mode === 'project') {
     if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); nav(k === 'ArrowDown' ? 1 : -1); }
     if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); openP((cur + (k === 'ArrowRight' ? 1 : -1) + N) % N); }
@@ -583,7 +601,7 @@ addEventListener('keydown', e => {
 });
 const route = () => { const i = PROJECTS.findIndex(p => '#' + p.id === location.hash); if (i >= 0) openP(i, true); else if (cur >= 0) closeP(true); };
 addEventListener('popstate', route); addEventListener('hashchange', route);
-addEventListener('resize', () => gl && resize());
+addEventListener('resize', () => { if (gl) resize(); if (noted) sizeNote(); });
 document.addEventListener('visibilitychange', () => { last = 0; for (const r of reels) if (r.live) document.hidden ? pause(r) : play(r); if (!document.hidden) wake(); });
 
 /* ---------- início ---------- */
