@@ -126,11 +126,15 @@ h1,h2,p{margin:0;font:inherit}
 
 /* barra do mmt.club: 344 x 64, raio 16, régua de progresso, botao branco de 40 */
 .bar{position:fixed;z-index:5;font-size:10px;left:50%;bottom:var(--edge);width:344px;margin-left:-172px;
-  border-radius:16px;background:rgba(44,44,44,.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  border-radius:16px;background:rgba(32,32,32,.95);
   clip-path:inset(calc(100% - 64px) 0 0 0 round 16px);transition:clip-path .55s var(--drawer),opacity .4s,translate .6s var(--out),background-color .4s}
 @media(max-width:540px){.bar{left:16px;right:16px;width:auto;margin:0}}
 html[data-mode=info] .bar{clip-path:inset(0 0 0 0 round 16px);background:rgba(24,24,24,.8)}
 html[data-note] .bar{clip-path:inset(calc(100% - var(--note,64px)) 0 0 0 round 16px);background:rgba(24,24,24,.8)}
+html[data-note] .bar{background:rgba(22,22,22,.96)}
+/* vidro: só em placas que desfocam sem perder quadros; nas outras, a mesma cor, sem desfoque */
+html.glass .bar{background:rgba(44,44,44,.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html.glass:is([data-mode=info],[data-note]) .bar{background:rgba(24,24,24,.8)}
 html.boot .bar{opacity:0;translate:0 32px}
 .row{position:relative;height:64px;padding:12px;display:flex;align-items:center;overflow:hidden;border-radius:0 0 16px 16px}
 .swap{position:relative;display:grid;height:40px;align-items:center;text-transform:uppercase}
@@ -249,7 +253,7 @@ html[data-mode=info] .me img{scale:1;transition:scale 1.2s var(--out) calc(.1s +
   </div>
 </nav>
 <noscript><div style="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font:10px/13px monospace;text-transform:uppercase;color:#f2f2f2">João Sena — Product Designer, São Paulo. Designer with 8+ years of experience in digital product design, working across design consultancies and in-house teams to craft innovative and disruptive products. Enable JavaScript to explore the work.</div></noscript>
-<script src="data.js?v=20261231p"></script>
-<script src="app.js?v=20261231p"></script>
+<script src="data.js?v=20261231q"></script>
+<script src="app.js?v=20261231q"></script>
 </body>
 </html>

@@ -42,8 +42,11 @@ const face = c => c.cover || c.slides[0], lead = c => face(c).ar; // o que apare
 
 /* ---------- WebGL ---------- */
 const cv = $('gl');
-const gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', desynchronized: false });
+// sem pedir a placa dedicada: em Mac com duas placas, cada quadro teria de viajar de uma para a outra até a tela
+const gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
 let U = {}, aniso;
+// weak: a máquina não segurou 60 fps; sai o desfoque da barra e, em movimento, a cena é desenhada a 1,5x
+let weak = false; try { weak = sessionStorage.getItem('weak') === '1'; } catch {}
 const small = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 700;
 
 function initGL() {
@@ -71,6 +74,8 @@ void main(){
   for (const u of ['C', 'U', 'V', 'F', 'S', 'K', 'R', 'A', 'B', 'E', 'I', 'G', 'Y']) U[u] = gl.getUniformLocation(pr, u);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.bindVertexArray(gl.createVertexArray());
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info'), gpu = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  root.classList.toggle('glass', !weak && !/Intel|Mali|PowerVR|Adreno.*[ -][1-6]\d\d|SwiftShader|llvmpipe/i.test(gpu));
   const x = gl.getExtension('EXT_texture_filter_anisotropic');
   aniso = x && [x.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(x.MAX_TEXTURE_MAX_ANISOTROPY_EXT))];
 }
@@ -78,6 +83,9 @@ function upload(src, premul) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premul);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  return finish(t, src);
+}
+function finish(t, src) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso[0], aniso[1]);
@@ -85,12 +93,28 @@ function upload(src, premul) {
   if (src.close) src.close();
   return t;
 }
+// imagem grande vai para a GPU em faixas, uma por quadro: enviada de uma vez, ela travaria a animação
+const STRIPS = 'userAgentData' in navigator, STRIP = 520000;
+function send(src, keep, done) {
+  const { width: w, height: h } = src; let t = null, y = 0;
+  queue.push(() => {
+    if (!keep()) { if (t) gl.deleteTexture(t); if (src.close) src.close(); done(null); return; }
+    if (!STRIPS || !w || w * h < STRIP * 1.5) { done(upload(src, false)); return; }
+    if (!t) { t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(Math.max(w, h))), gl.RGBA8, w, h); } else gl.bindTexture(gl.TEXTURE_2D, t);
+    if (y >= h) { done(finish(t, src)); return; }
+    const n = Math.min(h - y, Math.ceil(STRIP / w));
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, n, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); y += n; return true; // ainda falta
+  });
+  wake();
+}
 // tamanhos em img/: t 640 px · m 1920 px · l 3840 px · g já borrada para o fundo
 const file = (n, x) => `img/${String(n).padStart(2, '0')}-${x}.webp`;
 // decodifica fora da thread principal; o envio para a GPU sai um por quadro
 async function fetchImg(url, alpha) {
-  const im = new Image(); im.src = url; await im.decode();
-  try { return await createImageBitmap(im, { premultiplyAlpha: alpha ? 'premultiply' : 'none' }); } catch { return im; }
+  try { const r = await fetch(url); if (!r.ok) throw 0; return await createImageBitmap(await r.blob(), alpha ? { premultiplyAlpha: 'premultiply' } : undefined); } catch {}
+  const im = new Image(); im.src = url; await im.decode(); return im;
 }
 const queue = [];
 const RANK = { t: 1, m: 2 };
@@ -98,7 +122,7 @@ function loadSlide(s, size = 'm') {
   if (s.rank >= RANK[size]) return Promise.resolve();
   if (s.busy) return s.busy.then(() => loadSlide(s, size));
   return s.busy = fetchImg(file(s.n, size)).then(b => new Promise(res => {
-    queue.push(() => { const old = s.tex; s.tex = upload(b, false); s.rank = RANK[size]; if (old) gl.deleteTexture(old); s.busy = null; to(s.in, 1); res(); }); wake();
+    send(b, () => true, t => { const old = s.tex; s.tex = t; s.rank = RANK[size]; if (old) gl.deleteTexture(old); s.busy = null; to(s.in, 1); res(); });
   })).catch(() => { s.busy = null; });
 }
 const drop = s => { if (s.hi) { gl.deleteTexture(s.hi); s.hi = null; } };
@@ -113,7 +137,7 @@ function sharpen() {
     s.hiBusy = true;
     try {
       const b = await fetchImg(file(s.n, 'l'));
-      if (here()) { queue.push(() => { if (here()) s.hi = upload(b, false); else if (b.close) b.close(); }); wake(); } else if (b.close) b.close();
+      await new Promise(res => send(b, here, t => { s.hi = t; res(); }));
     } catch {} finally { s.hiBusy = false; }
   }, 650);
 }
@@ -131,10 +155,11 @@ function trim() { // solta da GPU as imagens de projetos fechados; as capas da h
 
 /* ---------- layout ---------- */
 let W = 1, H = 1, P = 800, dpr = 1, unit = 1, tw = 60, th = 78, gap = 7, top0 = 24;
+let scale = 0; // pixels desenhados por pixel de tela agora
+function fit(s) { if (s === scale) return; scale = s; cv.width = Math.round(W * s); cv.height = Math.round(H * s); gl.viewport(0, 0, cv.width, cv.height); }
 function resize() {
   W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  gl.viewport(0, 0, cv.width, cv.height);
+  scale = 0; fit(dpr);
   P = Math.max(W * .56, H * .42);
   unit = Math.sqrt(W * H) * (W < 700 ? 1.5 : 1.16);
   tall = W / H < 1.05; for (const c of cards) c.g = tall && c.p.tall ? { ...c.p, ...c.p.tall } : c.p;
@@ -375,10 +400,22 @@ let blank;
 const order = cards.slice(), far = cards.slice().sort((a, b) => b.p.r - a.p.r), yawAt = i => cards[i].g.a;
 let t0 = 0;
 
+// em voo ou trocando de imagem
+const moving = () => { if (open.x !== open.t) return true; for (const c of cards) if (c.o.x !== c.o.t || c.h.x !== c.h.t || c.pos.x !== c.pos.t) return true; return false; };
+// durante o movimento, a placa só recebe imagem se for a que está na tela
+const hold = () => { const c = cards[cur]; return !!c && !!c.slides[c.k].tex && moving(); };
+// vigia: se muitos quadros seguidos atrasam, alivia a cena até o fim da visita
+let seen60 = 0, late = 0;
+function watch(ms) {
+  if (weak || !ready || intro || ms > 120) return; seen60++; if (ms > 21) late++;
+  if (seen60 < 90) return; if (late > 20) { weak = true; root.classList.remove('glass'); try { sessionStorage.setItem('weak', '1'); } catch {} } seen60 = late = 0;
+}
+
 function frame(now) {
   raf = 0;
+  if (last && !queue.length) watch(now - last);
   const dt = Math.min(.05, last ? (now - last) / 1000 : 1 / 60); last = now;
-  if (queue.length) queue.shift()();
+  if (queue.length && !hold() && !queue[0]()) queue.shift();
   if (drift && mode === 'home' && !calm.matches) { if (FEW) { t0 += dt; base = Math.sin(t0 * .32) * (tall ? 2 : 3); } else base += dt * 1.6; aim(); }
   let live = queue.length > 0 || (drift && mode === 'home' && !calm.matches);
   ruler(); for (const s of all) if (step(s, dt, now)) live = true;
@@ -386,6 +423,7 @@ function frame(now) {
 
   layoutThumbs(); for (const c of cards) pose(c);
   if (reelFrame(now)) live = true;
+  if (weak) { const m = moving(); fit(m ? Math.min(dpr, 1.5) : dpr); if (m) live = true; } // parou: volta à resolução cheia
   const g = info.x * (1 - open.x), bg = 13 / 255 * open.x; // projeto aberto: fundo liso, #0D0D0D
   gl.clearColor(bg, bg, bg, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform2f(U.F, 2 * P / W, 2 * P / H);
