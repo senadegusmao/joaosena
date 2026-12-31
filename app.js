@@ -117,7 +117,8 @@ function sharpen() {
     } catch {} finally { s.hiBusy = false; }
   }, 650);
 }
-const free = s => { drop(s); if (s.tex) { gl.deleteTexture(s.tex); s.tex = null; s.rank = 0; set(s.in, 0); } };
+const KEEP = FEW && !small; // poucos projetos: tudo fica pronto na GPU e nada é enviado durante o voo
+const free = s => { drop(s); if (KEEP) return; if (s.tex) { gl.deleteTexture(s.tex); s.tex = null; s.rank = 0; set(s.in, 0); } };
 // só as vizinhas da imagem aberta ficam na GPU; as distantes voltam do cache quando se chega perto
 function around(c) {
   const near = [0, 1, -1, 2, -2].map(d => c.slides[c.k + d]).filter(Boolean);
@@ -529,7 +530,7 @@ function openP(i, quiet) {
   loadSlide(c.slides[0]);
   if (mode === 'info') to(info, 0);
   setMode('project'); if (noted) { fillNote(); $('note').getAnimations({ subtree: true }).forEach(x => x.finish()); $('note').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' }); } cue(c); aim(); if (!quiet) url(PROJECTS[i].id);
-  setTimeout(() => { if (cur === i) { around(c); trim(); sharpen(); } }, 380);
+  setTimeout(() => { if (cur === i) { around(c); trim(); sharpen(); } }, FEW ? 1100 : 380);
 }
 function closeP(quiet) {
   if (cur < 0) return; clearTimeout(sharpT); setTimeout(() => cur < 0 && trim(), 1500); const c = cards[cur]; leave(c); cur = -1; hover = -2;
@@ -654,10 +655,11 @@ async function start() {
     setTimeout(() => { intro = false; if (linked) route(); }, calm.matches ? 0 : linked ? 700 : 1100);
     // depois da entrada: capas em tamanho cheio e, com folga de rede e CPU, o resto no cache
     const idle = window.requestIdleCallback || (f => setTimeout(f, 300));
-    const rest = small || net.saveData ? [] : PROJECTS.flatMap(p => p.cover ? p.imgs : p.imgs.slice(1));
+    const rest = small || net.saveData || KEEP ? [] : PROJECTS.flatMap(p => p.cover ? p.imgs : p.imgs.slice(1));
     const pull = () => { const k = rest.shift(); if (k === undefined) return; const im = new Image(); im.onload = im.onerror = () => idle(pull); im.src = file(k, 'm'); };
     // capa em tamanho cheio também no celular: são só duas e a tela é Retina
-    setTimeout(() => cards.reduce((q, c) => q.then(() => small && !FEW ? 0 : loadSlide(face(c))), Promise.resolve()), 1300);
+    setTimeout(() => cards.reduce((q, c) => q.then(() => small && !FEW ? 0 : loadSlide(face(c))), Promise.resolve())
+      .then(() => FEW && cards.flatMap(c => KEEP ? c.slides : c.slides.slice(0, 1)).reduce((q, s) => q.then(() => new Promise(r => idle(r))).then(() => loadSlide(s)), Promise.resolve())), 1300);
     setTimeout(pull, 3200);
   }, 260);
 }
