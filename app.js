@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id), root = document.documentElement;
-const N = PROJECTS.length, RAD = Math.PI / 180, SPAN = 160;
+const N = PROJECTS.length, RAD = Math.PI / 180, SPAN = 172;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -32,7 +32,7 @@ let base = 0, mx = 0, my = 0, drift = true;
 const cards = PROJECTS.map((p, i) => ({
   p, i, o: spring(0, 9.5), h: spring(0, 9.5), pos: spring(0, 9), fade: spring(1, 14), lit: spring(0, 12), intro: spring(0, 3.2),
   slides: p.imgs.map(n => ({ n, ar: ratio(n), tex: null, hi: null, hiBusy: false, rank: 0, busy: null, in: spring(0, 9) })),
-  k: 0, hk: 0, swap: 0, C: [0, 0, -1], U: [0, 0, 0], V: [0, 0, 0], a: 0, w: 1, hh: 1, ghost: null,
+  k: 0, hk: 0, swap: 0, C: [0, 0, -1], U: [0, 0, 0], V: [0, 0, 0], a: 0, w: 1, hh: 1, ghost: null, reel: null,
 }));
 const lead = c => c.slides[0].ar;
 
@@ -141,7 +141,117 @@ function heroRect(ar) {
   const y0 = top0 + th + (W < 700 ? 18 : 24), y1 = H - (W < 800 ? 16 : 24) - 64 - (W < 700 ? 16 : 24);
   const maxW = W - (W < 700 ? 32 : 48), maxH = Math.max(120, y1 - y0);
   let w = maxW, h = w / ar; if (h > maxH) { h = maxH; w = h * ar; }
+  if (ar === REEL) { // vídeo em pixels inteiros: a tela o mostra sem reamostrar as bordas
+    w = Math.round(w); h = Math.round(w / ar); return { x: Math.round((W - w) / 2) + w / 2, y: Math.round((y0 + y1 - h) / 2) + h / 2, w, h };
+  }
   return { x: W / 2, y: (y0 + y1) / 2, w, h };
+}
+
+/* ---------- vídeo ----------
+   parado: um <video> comum por cima da cena, que a placa de vídeo exibe sozinha (nenhum quadro de JS).
+   em movimento: o mesmo vídeo vira textura e segue as molas, sem congelar nem cortar. ---------- */
+const reels = [], snd = $('snd'), net = navigator.connection || {};
+let sound = false;
+for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, el: null, tex: null, list: null, q: 0, on: false, ready: false, solid: false, shown: 0, up: 0, box: '', lv: spring(0, 14), hush: 0, stall: 0 }); }
+// a melhor versão que o aparelho decodifica por hardware; sem hardware, H.264, a mais leve de decodificar
+const codecs = (async () => {
+  if (net.saveData || /2g|3g/.test(net.effectiveType || '')) return ['lite', 'h264'];
+  const el = document.createElement('video'), hw = [], sw = [];
+  for (const [id, c] of [['av1', 'av01.0.09M.10'], ['hevc', 'hvc1.2.4.L123.B0'], ['h264', 'avc1.64002a']]) {
+    const contentType = `video/mp4; codecs="${c}"`; if (!el.canPlayType(contentType)) continue;
+    let i = { supported: true };
+    try { i = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: { contentType, width: 1920, height: 1080, bitrate: 5e6, framerate: 60 } }); } catch {}
+    if (i.supported) i.smooth && i.powerEfficient ? hw.push(id) : sw.unshift(id);
+  }
+  return [...hw, ...sw, 'lite'];
+})();
+function mount(r) {
+  if (r.el) return;
+  const el = r.el = document.createElement('video');
+  el.className = 'reel'; el.muted = el.defaultMuted = true; el.loop = el.playsInline = true; el.preload = 'auto';
+  el.disablePictureInPicture = el.disableRemotePlayback = true; el.setAttribute('aria-hidden', 'true');
+  const ok = () => { clearTimeout(r.stall); if (!el.seeking && !el.paused && el.readyState > 1) { r.ready = true; wake(); } };
+  el.addEventListener('playing', ok); el.addEventListener('seeked', ok);
+  el.addEventListener('error', () => { if (r.list && r.q < r.list.length - 1) { r.q++; load(r, el.currentTime); } });
+  // rede que não acompanha: continua do mesmo ponto na versão leve
+  el.addEventListener('waiting', () => { clearTimeout(r.stall); r.stall = setTimeout(() => {
+    const lite = r.list.indexOf('lite'); if (!r.on || el.readyState > 2 || lite <= r.q) return;
+    if (r.ready) grab(r); r.q = lite; load(r, el.currentTime);
+  }, 2500); });
+  cv.after(el);
+  codecs.then(l => { r.list = l; load(r); });
+}
+function load(r, at = 0) {
+  r.ready = false; const el = r.el; el.src = `video/${r.name}.${r.list[r.q]}.mp4?v=1`;
+  if (at) el.addEventListener('loadedmetadata', () => { el.currentTime = at; }, { once: true });
+  if (r.on) play(r); wake();
+}
+function play(r, asked) {
+  const el = r.el; if (!r.list || (calm.matches && !asked && !sound)) return; // movimento reduzido: só toca se pedirem
+  el.muted = !sound; if (sound) { el.volume = 0; ramp(r, 1, 600); }
+  const p = el.play(); if (p) p.catch(e => { if (e.name === 'NotAllowedError' && !el.muted) { sound = false; ui(); play(r, asked); } });
+}
+function ramp(r, v, ms, done) {
+  const el = r.el, id = ++r.hush, a = el.volume, t0 = performance.now();
+  const f = () => { if (id !== r.hush) return; const k = clamp((performance.now() - t0) / ms, 0, 1); el.volume = clamp(mix(a, v, k * k * (3 - 2 * k)), 0, 1); if (k < 1) requestAnimationFrame(f); else if (done) done(); };
+  f();
+}
+const reelOpen = () => { const c = cards[cur]; return mode === 'project' && c && c.reel && c.k === 0 && !c.hk ? c.reel : null; };
+// toca só o vídeo que está aberto e visível; os outros silenciam e param
+function syncReels(fresh) {
+  const now = reelOpen();
+  for (const r of reels) {
+    const want = r === now && !document.hidden;
+    if (want && !r.on) {
+      r.on = true; clearTimeout(r.end); mount(r);
+      if (fresh && r.el.currentTime > .05) { r.ready = false; set(r.lv, 0); r.el.currentTime = 0; }
+      play(r);
+    } else if (!want && r.on) {
+      r.on = false; clearTimeout(r.stall);
+      if (document.hidden) { r.hush++; r.el.pause(); } else { if (sound) ramp(r, 0, 350); r.end = setTimeout(() => r.el.pause(), 900); }
+    }
+  }
+}
+function setSound(on) {
+  const r = reelOpen(); if (!r || !r.el) return; sound = on; ui();
+  if (!on) return ramp(r, 0, 220, () => { r.el.muted = true; });
+  play(r, true);
+}
+function grab(r) {
+  if (!r.tex) {
+    gl.bindTexture(gl.TEXTURE_2D, r.tex = gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  } else gl.bindTexture(gl.TEXTURE_2D, r.tex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, r.el); gl.generateMipmap(gl.TEXTURE_2D);
+}
+let sndBox = '', sndOn = false;
+function reelFrame(now) {
+  let live = false, near = false;
+  for (const r of reels) {
+    const c = r.c, el = r.el; if (!el) continue;
+    if (r.off) { el.classList.remove('on'); r.off = false; } // sai um quadro depois de a textura assumir: sem piscar
+    const here = cur === c.i && c.k === 0 && !c.hk && mode === 'project';
+    if (here && c.h.x > .985 && c.o.x > .985 && Math.abs(c.pos.x) < .015) near = true;
+    const still = here && r.ready && c.h.x === 1 && c.o.x === 1 && c.pos.x === 0 && c.pos.t === 0;
+    if (still || near) {
+      const q = heroRect(REEL), box = [q.x - q.w / 2, q.y - q.h / 2, q.w, q.h].join();
+      if (box !== r.box) { r.box = box; const st = el.style; st.left = q.x - q.w / 2 + 'px'; st.top = q.y - q.h / 2 + 'px'; st.width = q.w + 'px'; st.height = q.h + 'px'; }
+      if (near && box !== sndBox) { sndBox = box; const m = W < 700 ? 4 : 10; snd.style.left = q.x + q.w / 2 - 44 - m + 'px'; snd.style.top = q.y + q.h / 2 - 44 - m + 'px'; }
+    }
+    if (still && !r.shown) { r.shown = now; el.classList.add('on'); }
+    const was = r.solid; r.solid = still && now - r.shown > 240;
+    if (!still && r.shown) { r.shown = 0; r.off = true; }
+    r.lv.t = r.ready || (r.tex && r.lv.x) ? 1 : 0;
+    if (r.ready && !r.solid && c.h.x * c.o.x > .02 && Math.abs(c.pos.x) < 1) {
+      if (was || !r.tex || now - r.up > 13) { grab(r); r.up = now; }
+      if (r.on || r.off) live = true;
+    }
+    if (still && !r.solid || r.off || r.lv.x !== r.lv.t) live = true;
+  }
+  if (near !== sndOn) { sndOn = near; snd.classList.toggle('on', near); }
+  return live;
 }
 
 /* ---------- quadro ---------- */
@@ -199,6 +309,7 @@ function frame(now) {
   for (const s of all) if (step(s, dt, now)) live = true;
 
   layoutThumbs(); for (const c of cards) pose(c);
+  if (reelFrame(now)) live = true;
   const g = Math.max(open.x, info.x), bg = 13 / 255 * open.x;
   gl.clearColor(bg, bg, bg, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform2f(U.F, 2 * P / W, 2 * P / H);
@@ -219,6 +330,7 @@ function frame(now) {
   for (const c of cards) c.rank = rank(c);
   order.sort((a, b) => a.rank - b.rank || b.p.r - a.p.r);
   for (const c of order) {
+    if (c.reel && c.reel.solid) continue; // o <video> já cobre a imagem
     const o = c.o.x, h = c.h.x, s0 = c.slides[0], lit = c.lit.x;
     let A = mix(clamp(1.12 - c.p.r * .34, .5, .8), .07, dim.x * (1 - lit)); A = mix(A, 1, lit);
     A *= 1 - smooth(56, 68, c.a); A = mix(A, 1, Math.min(1, o * 1.6)); A *= mix(1, c.fade.x, o * (1 - h));
@@ -226,6 +338,7 @@ function frame(now) {
     const off = Math.min(1, Math.abs(c.d)) * h * o;
     const r = mix(c.sw * .035, mix(6, W < 700 ? 16 : 22, h), o);
     quad(s0.hi || s0.tex, c.C, c.U, c.V, c.w, c.hh, r, s0.ar, A * (1 - off * off), off * 3, mix(0, .1, o) + (focus === c.i ? .8 : 0), s0.in.x);
+    if (c.reel && c.reel.tex && !c.hk) quad(c.reel.tex, c.C, c.U, c.V, c.w, c.hh, r, REEL, smooth(.15, .85, Math.min(o, h)) * c.reel.lv.x * (1 - off * off), off * 3, .1 * o, 1);
     // na saída, a imagem que estava aberta encolhe junto e se dissolve na capa
     if (c.hk) { const s = c.slides[c.hk], q = Math.min(o, h); quad(s.hi || s.tex, c.C, c.U, c.V, c.w, c.hh, r, s.ar, smooth(.15, .85, q), 0, .1 * o, s.in.x); }
     if (h * o > .01 && c.slides.length > 1) for (let k = 1; k < c.slides.length; k++) {
@@ -260,8 +373,12 @@ function hit(x, y) {
   }
   return -1;
 }
+// passar o mouse já começa a baixar o vídeo: ao abrir, ele entra tocando
+let warmT = 0;
+function warm(i) { clearTimeout(warmT); const r = i >= 0 && cards[i].reel; if (r && !r.el && !net.saveData) warmT = setTimeout(() => mount(r), 90); }
+const onReel = (x, y) => { if (!reelOpen()) return false; const q = heroRect(REEL); return Math.abs(x - q.x) <= q.w / 2 && Math.abs(y - q.y) <= q.h / 2; };
 function setHover(i) {
-  if (i === hover) return; hover = i; cv.classList.toggle('over', i >= 0);
+  if (i === hover) return; hover = i; cv.classList.toggle('over', i >= 0); warm(i);
   if (mode === 'home') {
     const g = i < 0 ? null : PROJECTS[i].group;
     to(dim, i < 0 ? 0 : 1); cards.forEach(c => to(c.lit, c.i === i ? 1 : g && c.p.group === g ? .55 : 0));
@@ -275,9 +392,10 @@ function pick(x, y) {
   else if (mode === 'project') {
     let i = -1;
     if (y < top0 + th * 1.55) for (const c of cards) { const t = thumbs[c.i]; if (c.i !== cur && Math.abs(x - t.x) <= t.w / 2 + gap / 2 && y <= top0 + t.h) i = c.i; }
-    setHover(i);
+    setHover(i); hot(i < 0 && onReel(x, y));
   } else setHover(-1);
 }
+const hot = on => { cv.classList.toggle('reeling', on); snd.classList.toggle('hot', on); };
 
 let down = null;
 const seen = () => { drift = false; };
@@ -327,6 +445,7 @@ function tap(x, y, touch) {
   if (mode !== 'project') return;
   let i = -1; for (const c of cards) { const t = thumbs[c.i]; if (c.i !== cur && Math.abs(x - t.x) <= t.w / 2 + gap / 2 && y <= top0 + t.h + (touch ? 8 : 0)) i = c.i; }
   if (i >= 0) return openP(i);
+  if (onReel(x, y)) return setSound(!sound);
   const c = cards[cur], r = heroRect(c.slides[c.k].ar);
   if (Math.abs(x - r.x) > r.w / 2 + 8 || Math.abs(y - r.y) > r.h / 2 + 8) closeP();
 }
@@ -345,7 +464,7 @@ addEventListener('wheel', e => {
 
 /* ---------- projeto ---------- */
 const url = id => { try { history[location.hash ? 'replaceState' : 'pushState'](null, '', '#' + id); } catch {} };
-function setMode(m) { mode = m; root.dataset.mode = m; ui(); }
+function setMode(m) { mode = m; root.dataset.mode = m; if (m !== 'project') hot(false); ui(); }
 function leave(c) { c.hk = c.k; set(c.pos, 0); c.k = 0; }
 
 function openP(i, quiet) {
@@ -359,7 +478,7 @@ function openP(i, quiet) {
     cards.filter(k => k !== c).sort((a, b) => a.i - b.i).forEach((k, n) => { to(k.o, 1, 40 + n * 28); to(k.h, 0); });
   } else { to(c.o, 1); to(c.h, 1); }
   if (mode === 'info') to(info, 0);
-  setMode('project'); aim(); if (!quiet) url(PROJECTS[i].id);
+  setMode('project'); syncReels(true); aim(); if (!quiet) url(PROJECTS[i].id);
   setTimeout(() => { if (cur === i) { around(c); trim(); sharpen(); } }, 380);
 }
 function closeP(quiet) {
@@ -367,13 +486,13 @@ function closeP(quiet) {
   to(open, 0); to(c.o, 0); cards.filter(k => k !== c).forEach((k, n) => { to(k.o, 0, 30 + n * 22); to(k.fade, 1); });
   // a câmera gira para receber a imagem de volta à vista
   const off = wrap(c.p.a - (base + mx * 27)); if (Math.abs(off) > 34) base += off - Math.sign(off) * 24;
-  setMode('home'); setHover(-1); aim();
+  setMode('home'); syncReels(); setHover(-1); aim();
   if (!quiet) try { history.replaceState(null, '', location.pathname + location.search); } catch {}
 }
 
 function go(k) {
   const c = cards[cur]; if (c.hk) return; c.k = k; c.pos.w = 9; to(c.pos, k); around(c);
-  sharpen(); ui();
+  syncReels(); hot(false); sharpen(); ui();
 }
 function nav(d) {
   if (cur < 0) return; const c = cards[cur], k = c.k + d;
@@ -387,10 +506,11 @@ function toggleInfo() {
 function ui() {
   const t = T[lang], c = cards[cur];
   if (c) {
-    const n = c.slides.length; $('bt').textContent = c.p[lang][0]; $('bc').textContent = `${c.k + 1}/${n}`;
+    const n = c.slides.length; $('bt').textContent = c.p[lang][0]; $('bc').textContent = n > 1 ? `${c.k + 1}/${n}` : '';
     $('fill').style.transform = `translateX(${((c.k + 1) / n - 1) * 100}%)`;
     $('live').textContent = `${c.p[lang][0]}, ${c.k + 1} ${t.of} ${n}`;
   } else if (ready) $('fill').style.transform = 'translateX(-100%)';
+  snd.setAttribute('aria-pressed', sound); snd.setAttribute('aria-label', sound ? t.off : t.on);
   $('app').setAttribute('aria-label', mode === 'home' ? t.open : t.close); $('app').setAttribute('aria-expanded', mode === 'info');
   $('name').setAttribute('aria-label', t.home); $('up').setAttribute('aria-label', t.up); $('dn').setAttribute('aria-label', t.dn);
 }
@@ -415,11 +535,13 @@ const yawTurn = i => Math.round((base + mx * 27 - PROJECTS[i].a) / SPAN) * SPAN;
 $('pt').onclick = () => setLang('pt'); $('en').onclick = () => setLang('en');
 $('app').onclick = () => mode === 'project' ? closeP() : toggleInfo();
 $('name').onclick = () => mode === 'project' ? closeP() : mode === 'info' ? toggleInfo() : (seen(), base = Math.round((base + mx * 27) / SPAN) * SPAN - mx * 27, aim());
+snd.onclick = () => setSound(!sound);
 $('up').onclick = () => nav(-1); $('dn').onclick = () => nav(1);
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key;
   if (k === 'Escape') { if (mode === 'project') closeP(); else if (mode === 'info') toggleInfo(); return; }
   if (mode === 'project') {
+    if (k === 'm' || k === 'M') setSound(!sound);
     if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); nav(k === 'ArrowDown' ? 1 : -1); }
     if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); openP((cur + (k === 'ArrowRight' ? 1 : -1) + N) % N); }
   } else if (mode === 'home' && (k === 'ArrowRight' || k === 'ArrowLeft')) { seen(); base += k === 'ArrowRight' ? 17 : -17; aim(); }
@@ -427,13 +549,13 @@ addEventListener('keydown', e => {
 const route = () => { const i = PROJECTS.findIndex(p => '#' + p.id === location.hash); if (i >= 0) openP(i, true); else if (cur >= 0) closeP(true); };
 addEventListener('popstate', route); addEventListener('hashchange', route);
 addEventListener('resize', () => gl && resize());
-document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden) wake(); });
+document.addEventListener('visibilitychange', () => { last = 0; syncReels(); if (!document.hidden) wake(); });
 
 /* ---------- início ---------- */
 let intro = true;
 function plain() {
   root.classList.add('nogl'); root.classList.remove('boot'); ready = null; setMode('home');
-  $('plain').innerHTML = PROJECTS.map(p => `<section id="${p.id}"><h2>${p[lang][0]}</h2><p>${p[lang][2]}</p>${p.imgs.map(n => `<img loading="lazy" src="${file(n, 'm')}" alt="${p[lang][0]}">`).join('')}</section>`).join('');
+  $('plain').innerHTML = PROJECTS.map(p => `<section id="${p.id}"><h2>${p[lang][0]}</h2><p>${p[lang][2]}</p>${p.imgs.map(n => REELS[n] ? `<video src="video/${REELS[n]}.h264.mp4?v=1" poster="${file(n, 'm')}" preload="none" muted autoplay loop playsinline controls></video>` : `<img loading="lazy" src="${file(n, 'm')}" alt="${p[lang][0]}">`).join('')}</section>`).join('');
 }
 async function start() {
   text();
@@ -446,6 +568,7 @@ async function start() {
   });
   blank = upload(new ImageData(1, 1), false);
   resize(); let n = 0; root.classList.remove('boot');
+  { const c = cards.find(c => '#' + c.p.id === location.hash); if (c && c.reel) mount(c.reel); } // link direto: o vídeo vem primeiro
   const tick = () => { if (ready) return; $('fill').style.transform = `translateX(${(++n / N - 1) * 100}%)`; };
   const slow = new Promise(r => setTimeout(r, 2200)); // rede lenta: entra com o que já chegou, o resto surge no lugar
   await Promise.race([slow, Promise.all([Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]), ...cards.map(async c => {
@@ -459,7 +582,7 @@ async function start() {
     const linked = PROJECTS.some(p => '#' + p.id === location.hash);
     setTimeout(() => { intro = false; if (linked) route(); }, calm.matches ? 0 : linked ? 700 : 1100);
     // depois da entrada: capas em tamanho cheio e, com folga de rede e CPU, o resto no cache
-    const idle = window.requestIdleCallback || (f => setTimeout(f, 300)), net = navigator.connection || {};
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 300));
     const rest = small || net.saveData ? [] : PROJECTS.flatMap(p => p.imgs.slice(1));
     const pull = () => { const k = rest.shift(); if (k === undefined) return; const im = new Image(); im.onload = im.onerror = () => idle(pull); im.src = file(k, 'm'); };
     if (!small) setTimeout(() => cards.reduce((q, c) => q.then(() => loadSlide(c.slides[0])), Promise.resolve()), 1900);

@@ -27,17 +27,23 @@ const PROJECTS = [
   { id: 'co-assistente', group: 'co', imgs: [4, 2, 1, 8], a: 58, y: -.22, s: .18, r: 1.5,
     pt: ['Co* Assistente', 'App', 'Conversas que viram cartões de ação: voos, agenda, convites e playlists.'],
     en: ['Co* Assistant', 'App', 'Conversations that turn into action cards: flights, calendar, invitations and playlists.'] },
-  { id: 'moment-carrossel', group: 'moment', imgs: [39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52], a: 75.5, y: .215, s: .18, r: 1.15,
-    pt: ['Moment Carrossel', 'Instagram', 'Case visual do Moment em 14 lâminas 4:5 para o Instagram: telas, componentes e micro-interações do app.'],
-    en: ['Moment Carousel', 'Instagram', 'Visual case for Moment in 14 slides, 4:5, for Instagram: the app’s screens, components and micro-interactions.'],
+  { id: 'moment-carrossel', group: 'moment', imgs: [53, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52], a: 75.5, y: .215, s: .25, r: 1.25,
+    pt: ['Moment Carrossel', 'Instagram', 'Filme do Moment e o case visual em 14 lâminas 4:5 para o Instagram: telas, componentes e micro-interações do app.'],
+    en: ['Moment Carousel', 'Instagram', 'The Moment film and its visual case in 14 slides, 4:5, for Instagram: the app’s screens, components and micro-interactions.'],
     link: ['mmt.club', 'https://mmt.club'] },
+  { id: 'greyhound-crew', group: 'greyhound', imgs: [54], a: 93, y: -.2, s: .25, r: 1.4,
+    pt: ['Greyhound Crew', 'App', 'Filme do app de corrida para iPhone e Apple Watch: percurso em 3D, ritmo, recordes, treino e modelos para compartilhar.'],
+    en: ['Greyhound Crew', 'App', 'Film for the running app for iPhone and Apple Watch: 3D route, pace, records, training and share templates.'] },
 ];
+// vídeos: a imagem com este número é o pôster; os arquivos são video/<nome>.<av1|hevc|h264|lite>.mp4
+// um vídeo é sempre a primeira imagem do projeto
+const REELS = { 53: 'moment-reel', 54: 'running-reel' }, REEL = 16 / 9;
 const PORTRAIT = 1025 / 1173, WIDE = 1454 / 817, FEED = 4 / 5; // FEED: lâminas de Instagram, a partir da imagem 39
-const ratio = n => n >= 39 ? FEED : WIDE_SET.has(n) ? WIDE : PORTRAIT;
+const ratio = n => REELS[n] ? REEL : n >= 39 ? FEED : WIDE_SET.has(n) ? WIDE : PORTRAIT;
 const WIDE_SET = new Set([0, 3, 8, 11, 12, 17, 22, 25, 26, 28, 29, 30, 31, 32, 34, 35, 36]);
 // imagens que têm a versão de 2800 px (-l)
 const BIG = new Set([...WIDE_SET, 23, 24, 27, 33, 37, 38]);
 const T = {
-  pt: { exp: 'Experiência', cli: 'Clientes', con: 'Contato', open: 'Informações e contato', close: 'Fechar', up: 'Imagem anterior', dn: 'Próxima imagem', of: 'de', home: 'João Sena, início' },
-  en: { exp: 'Work experience', cli: 'Selected clients', con: 'Contact', open: 'Info and contact', close: 'Close', up: 'Previous image', dn: 'Next image', of: 'of', home: 'João Sena, home' },
+  pt: { exp: 'Experiência', cli: 'Clientes', con: 'Contato', open: 'Informações e contato', close: 'Fechar', up: 'Imagem anterior', dn: 'Próxima imagem', of: 'de', on: 'Ligar o som', off: 'Desligar o som', home: 'João Sena, início' },
+  en: { exp: 'Work experience', cli: 'Selected clients', con: 'Contact', open: 'Info and contact', close: 'Close', up: 'Previous image', dn: 'Next image', of: 'of', on: 'Turn sound on', off: 'Turn sound off', home: 'João Sena, home' },
 };
