@@ -122,7 +122,7 @@ const free = s => { drop(s); if (KEEP) return; if (s.tex) { gl.deleteTexture(s.t
 // só as vizinhas da imagem aberta ficam na GPU; as distantes voltam do cache quando se chega perto
 function around(c) {
   const near = [0, 1, -1, 2, -2].map(d => c.slides[c.k + d]).filter(Boolean);
-  c.slides.forEach((s, k) => { if (k && Math.abs(k - c.k) > 4) free(s); });
+  c.slides.forEach((s, k) => { if (k && Math.abs(k - c.k) > 4) free(s); if (s.reel && k && Math.abs(k - c.k) < 3) mount(s.reel); }); // o vídeo do meio do projeto baixa quando se chega perto
   near.reduce((q, s) => q.then(() => cards[cur] === c && loadSlide(s)), Promise.resolve());
 }
 function trim() { // solta da GPU as imagens de projetos fechados; as capas da home ficam
@@ -161,17 +161,25 @@ const reels = [], stage = $('stage'), ctl = $('ctl'), snd = $('snd'), fsb = $('f
 // sound: o que a pessoa quer (ligado de início) · blocked: o navegador só deixou tocar mudo até o primeiro clique
 let sound = true, blocked = false, eat = 0;
 const audible = () => sound && !blocked;
-for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, from: REEL_AT[c.p.imgs[0]] || 0, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, want: false, stale: false, t0: 0, free: false, src: false }); }
+// c.reel: o vídeo que abre o projeto · s.reel: o de cada imagem, k é a posição dela
+for (const c of cards) c.slides.forEach((s, k) => {
+  const name = REELS[s.n]; if (!name) return;
+  reels.push(s.reel = { c, k, name, uhd: REELS_4K.has(s.n), silent: SILENT.has(s.n), from: REEL_AT[s.n] || 0, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, want: false, stale: false, t0: 0, free: false, src: false });
+  if (!k) c.reel = s.reel;
+});
 // a melhor versão que o aparelho decodifica por hardware; sem hardware, H.264, a mais leve de decodificar
-const codecs = (async () => {
+const lists = {}, codecs = uhd => lists[uhd] = lists[uhd] || (async () => {
   if (net.saveData || /2g|3g/.test(net.effectiveType || '')) return ['lite', 'h264'];
   const el = document.createElement('video'), hw = [], sw = [];
-  for (const [id, c] of [['av1', 'av01.0.09M.10'], ['hevc', 'hvc1.2.4.L123.B0'], ['h264', 'avc1.64002a']]) {
+  const all = uhd ? [['hevc', 'hvc1.2.4.L153.B0', 3840], ['h264', 'avc1.640033', 2560]] : [['av1', 'av01.0.09M.10', 1920], ['hevc', 'hvc1.2.4.L123.B0', 1920], ['h264', 'avc1.64002a', 1920]];
+  if (uhd && Math.max(screen.width, screen.height) * (devicePixelRatio || 1) <= 2560) all.reverse(); // tela sem pixels para 4K
+  for (const [id, c, width] of all) {
     const contentType = `video/mp4; codecs="${c}"`; if (!el.canPlayType(contentType)) continue;
     let i = { supported: true };
-    try { i = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: { contentType, width: 1920, height: 1080, bitrate: 5e6, framerate: 60 } }); } catch {}
+    try { i = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: { contentType, width, height: width * 9 / 16, bitrate: uhd ? 8e6 : 5e6, framerate: 60 } }); } catch {}
     if (i.supported) i.smooth && i.powerEfficient ? hw.push(id) : sw.unshift(id);
   }
+  if (uhd && sw.includes('h264')) sw.sort((a, b) => (b === 'h264') - (a === 'h264')); // sem hardware, 4K não roda liso
   return [...hw, ...sw, 'lite'];
 })();
 for (const r of reels) {
@@ -194,7 +202,7 @@ for (const r of reels) {
   el.addEventListener('webkitendfullscreen', () => { if (r.live) play(r); }); // o iPhone pausa ao sair do player dele
   stage.prepend(el);
 }
-function mount(r) { if (r.src) return; r.src = true; codecs.then(l => { r.list = l; load(r); }); }
+function mount(r) { if (r.src) return; r.src = true; codecs(r.uhd).then(l => { r.list = l; load(r); }); }
 function load(r, at = r.from) {
   r.ready = false; const el = r.el; el.src = `video/${r.name}.${r.list[r.q]}.mp4?v=1`;
   if (at) el.addEventListener('loadedmetadata', () => { el.currentTime = at; }, { once: true });
@@ -203,7 +211,7 @@ function load(r, at = r.from) {
 function play(r, asked) {
   const el = r.el; if (asked) r.asked = true;
   if (!r.list || (calm.matches && !r.asked)) return; // movimento reduzido: só toca se pedirem
-  r.want = true; r.t0 = performance.now(); blocked = false; el.muted = !sound; if (sound) { if (el.paused) el.volume = 0; ramp(r, 1, el.currentTime < r.from + .3 ? 160 : 600); }
+  r.want = true; r.t0 = performance.now(); blocked = false; el.muted = !sound || r.silent; if (sound) { if (el.paused) el.volume = 0; ramp(r, 1, el.currentTime < r.from + .3 ? 160 : 600); }
   const p = el.play(); ui();
   if (p) p.catch(e => { // som automático recusado: começa mudo e liga no primeiro clique, toque ou tecla
     if (e.name === 'NotAllowedError' && !el.muted) hushed(r);
@@ -221,7 +229,7 @@ function ramp(r, v, ms, done) {
   const f = () => { if (id !== r.hush) return; const k = clamp((performance.now() - t0) / ms, 0, 1); el.volume = clamp(mix(a, v, k * k * (3 - 2 * k)), 0, 1); if (k < 1) requestAnimationFrame(f); else if (done) done(); };
   f();
 }
-const reelOpen = () => { const c = cards[cur]; return mode === 'project' && c && c.reel && c.k === 0 && !c.hk ? c.reel : null; };
+const reelOpen = () => { const c = cards[cur]; return mode === 'project' && c && !c.hk && c.slides[c.k].reel || null; };
 function pause(r) { r.want = false; if (sound && !document.hidden) ramp(r, 0, 180, () => r.el.pause()); else { r.hush++; r.el.pause(); } }
 // ao abrir um projeto com vídeo: baixa e volta ao começo; ele toca quando a capa pousa (reelFrame)
 function cue(c) {
@@ -231,7 +239,7 @@ function cue(c) {
 // saiu de vista: volta ao começo já escondido, e a capa cobre até ele tocar de novo
 function rewind(r) { r.stale = r.ready = r.held = false; r.hush++; r.el.pause(); r.el.currentTime = r.from; }
 function setSound(on) {
-  const r = reelOpen(); if (!r || performance.now() - eat < 1500) return; // este mesmo clique acabou de ligar o som
+  const r = reelOpen(); if (!r || r.silent || performance.now() - eat < 1500) return; // este mesmo clique acabou de ligar o som
   sound = on; if (on) return play(r, true);
   blocked = false; ui(); ramp(r, 0, 220, () => { r.el.muted = true; });
 }
@@ -240,7 +248,7 @@ const full = () => document.fullscreenElement || document.webkitFullscreenElemen
 let fsAt = 0;
 function toggleFull() {
   if (full()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-  const r = reelOpen(), go = stage.requestFullscreen || stage.webkitRequestFullscreen; if (!r) return;
+  const r = reelOpen(), go = stage.requestFullscreen || stage.webkitRequestFullscreen; if (!r) return; if (r.el.paused) play(r, true);
   if (!go) { if (r.el.webkitEnterFullscreen) try { r.el.webkitEnterFullscreen(); } catch {} return; }
   const p = go.call(stage, { navigationUI: 'hide' });
   if (p) p.then(() => small && screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
@@ -274,6 +282,7 @@ function follow(r, still) {
   const c = r.c, q = heroRect(REEL), st = r.el.style, box = [q.x - q.w / 2, q.y - q.h / 2, q.w, q.h];
   if (box.join() !== r.box) { r.box = box.join(); st.left = box[0] + 'px'; st.top = box[1] + 'px'; st.width = q.w + 'px'; st.height = q.h + 'px'; }
   if (still) { st.transform = 'none'; return; }
+  if (r.k) { const d = r.k - c.pos.x; st.transform = `translateY(${(d * H * .92).toFixed(3)}px) scale(${(1 - .08 * Math.abs(d)).toFixed(5)})`; return; }
   const X = W / 2 - q.x, Y = H / 2 - q.y, a = 2 / q.w, b = -2 / q.h, col = (v, k) => { const w = -v[2] / P * k; return [v[0] * k + X * w, -v[1] * k + Y * w, 0, w]; };
   st.transform = `matrix3d(${[...col(c.U, a), ...col(c.V, b), 0, 0, 1, 0, ...col(c.C, 1)].map(n => +n.toFixed(8)).join()})`;
 }
@@ -282,13 +291,13 @@ function reelFrame(now) {
   for (const r of reels) {
     const c = r.c, el = r.el; if (!el) continue;
     if (r.off) { el.classList.remove('on'); r.off = false; } // sai um quadro depois de a textura assumir: sem piscar
-    const near = cur === c.i && c.k === 0 && !c.hk && mode === 'project' && c.h.x > .985 && c.o.x > .985 && Math.abs(c.pos.x) < .015;
-    const still = near && c.h.x === 1 && c.o.x === 1 && c.pos.x === 0;
+    const near = cur === c.i && c.k === r.k && !c.hk && mode === 'project' && c.h.x > .985 && c.o.x > .985 && Math.abs(c.pos.x - r.k) < .015;
+    const still = near && c.h.x === 1 && c.o.x === 1 && c.pos.x === r.k;
     if (near) {
-      open = true; const box = W + 'x' + H;
+      open = true; ctl.classList.toggle('silent', r.silent); const box = W + 'x' + H;
       if (box !== sndBox) { sndBox = box; const q = heroRect(REEL), m = W < 700 ? 4 : 10; ctl.style.left = q.x + q.w / 2 - 88 - m + 'px'; ctl.style.top = q.y + q.h / 2 - 44 - m + 'px'; }
     }
-    if (r.stale && !near && !r.shown && !r.off && cur === c.i && Math.abs(c.pos.x) > .98) rewind(r);
+    if (r.stale && !near && !r.shown && !r.off && cur === c.i && Math.abs(c.pos.x - r.k) > .98) rewind(r);
     if (near && !r.live) { // toda vez que o vídeo volta à tela: do começo e com som
       r.live = sound = true; if (r.stale) { r.stale = r.ready = false; el.currentTime = r.from; }
       if (!document.hidden) play(r);
@@ -397,7 +406,7 @@ function frame(now) {
   for (const c of cards) c.rank = rank(c);
   order.sort((a, b) => a.rank - b.rank || b.p.r - a.p.r);
   for (const c of order) {
-    if (c.reel && c.reel.solid) continue; // o <video> já cobre a imagem
+    if (c.slides.some(s => s.reel && s.reel.solid)) continue; // o <video> já cobre a imagem
     const o = c.o.x, h = c.h.x, s0 = face(c), first = c.slides[0], lit = c.lit.x;
     let A = mix(clamp(1.12 - c.p.r * .34, .5, .8) + (FEW ? .12 : 0), .07, dim.x * (1 - lit)); A = mix(A, 1, lit);
     A *= 1 - smooth(56, 68, c.a); A = mix(A, 1, Math.min(1, o * 1.6)); A *= mix(1, c.fade.x, o * (1 - h));
@@ -410,13 +419,14 @@ function frame(now) {
     if (swap) quad(first.hi || first.tex, c.C, c.U, c.V, c.w, c.hh, r, first.ar, swap * (1 - off * off) * mix(1, c.fade.x, o * (1 - h)), off * 3, c.reel ? 0 : .1 * o, 1);
     if (c.reel && c.reel.held && !c.hk) quad(c.reel.tex, c.C, c.U, c.V, c.w, c.hh, r, REEL, smooth(.15, .85, Math.min(o, h)) * (1 - off * off), off * 3, 0, 1);
     // na saída, a imagem que estava aberta encolhe junto e se dissolve na capa
-    if (c.hk) { const s = c.slides[c.hk], q = Math.min(o, h); quad(s.hi || s.tex, c.C, c.U, c.V, c.w, c.hh, r, s.ar, smooth(.15, .85, q), 0, .1 * o, s.in.x); }
+    if (c.hk) { const s = c.slides[c.hk], q = Math.min(o, h), v = s.reel && s.reel.held; quad(v ? s.reel.tex : s.hi || s.tex, c.C, c.U, c.V, c.w, c.hh, r, s.ar, smooth(.15, .85, q), 0, s.reel ? 0 : .1 * o, v ? 1 : s.in.x); }
     if (h * o > .01 && c.slides.length > 1) for (let k = 1; k < c.slides.length; k++) {
       if (k === c.hk) continue;
       const d = k - c.pos.x, ad = Math.min(1, Math.abs(d)); if (ad >= .995) continue;
       const s = c.slides[k], R = heroRect(s.ar), z = 1 - .08 * ad;
       const C = [R.x - W / 2, H / 2 - (R.y + d * H * .92), -P];
-      quad(s.hi || s.tex, C, [R.w * z / 2, 0, 0], [0, R.h * z / 2, 0], R.w * z, R.h * z, r, s.ar, (1 - ad * ad) * h * o, ad * 3, .1, s.in.x);
+      const v = s.reel && s.reel.held;
+      quad(v ? s.reel.tex : s.hi || s.tex, C, [R.w * z / 2, 0, 0], [0, R.h * z / 2, 0], R.w * z, R.h * z, r, s.ar, (1 - ad * ad) * h * o, ad * 3, s.reel ? 0 : .1, v ? 1 : s.in.x);
     }
   }
   if (mode === 'home' && lastPt && !dragging) pick(lastPt[0], lastPt[1]);

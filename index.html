@@ -98,8 +98,9 @@ h1,h2,p{margin:0;font:inherit}
 .reel.on{opacity:1;transition:opacity .16s linear}
 @media(max-width:699px){.reel{border-radius:16px}}
 /* controles: só com o mouse sobre o vídeo (ou foco pelo teclado; no toque, um toque) */
-.ctl{position:fixed;z-index:4;display:flex;visibility:hidden;color:#fff}
+.ctl{position:fixed;z-index:4;width:88px;display:flex;justify-content:flex-end;visibility:hidden;color:#fff}
 .ctl.on{visibility:visible}
+.ctl.silent .snd{display:none}
 .ctl button{display:grid;place-items:center;width:44px;height:44px;opacity:0;translate:0 8px;scale:.8;pointer-events:none;touch-action:manipulation;transition:opacity .2s,translate .3s var(--out),scale .3s var(--out)}
 .ctl.on:is(.show,:has(:focus-visible)) button{opacity:1;translate:0 0;scale:1;pointer-events:auto;transition:opacity .2s calc(var(--i)*.04s),translate .55s var(--spring) calc(var(--i)*.04s),scale .55s var(--spring) calc(var(--i)*.04s)}
 .ctl button::before{content:"";grid-area:1/1;width:36px;height:36px;border-radius:10px;background:rgba(20,20,20,.72);transition:background-color .25s,scale .5s var(--spring)}
@@ -248,7 +249,7 @@ html[data-mode=info] .me img{scale:1;transition:scale 1.2s var(--out) calc(.1s +
   </div>
 </nav>
 <noscript><div style="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font:10px/13px monospace;text-transform:uppercase;color:#f2f2f2">João Sena — Product Designer, São Paulo. Designer with 8+ years of experience in digital product design, working across design consultancies and in-house teams to craft innovative and disruptive products. Enable JavaScript to explore the work.</div></noscript>
-<script src="data.js?v=20261231o"></script>
-<script src="app.js?v=20261231o"></script>
+<script src="data.js?v=20261231p"></script>
+<script src="app.js?v=20261231p"></script>
 </body>
 </html>
