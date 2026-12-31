@@ -545,7 +545,7 @@ function toggleInfo() {
 let noted = false;
 function fillNote() {
   const c = cards[cur]; if (!c) return; const t = T[lang], [title, , about] = c.p[lang], L = c.p.link;
-  $('nt').textContent = title; $('nd').textContent = about; $('nl').hidden = !L;
+  $('nt').textContent = title; $('nd').textContent = about; $('nr').textContent = c.p.role || ROLE; $('nl').hidden = !L;
   if (L) { $('na').href = L[1]; $('na').setAttribute('aria-label', `${t.live}, ${title} (${t.tab})`); }
   sizeNote();
 }
@@ -560,7 +560,7 @@ function toggleNote(on = !noted) {
 function ui() {
   const t = T[lang], c = cards[cur];
   if (c) {
-    const n = c.slides.length; $('bt').textContent = c.p[lang][0]; $('bn').textContent = n > 1 ? `${c.k + 1}/${n}` : '';
+    const n = c.slides.length; $('bn').textContent = n > 1 ? `${c.k + 1}/${n}` : '';
     $('fill').style.transform = `translateX(${((c.k + 1) / n - 1) * 100}%)`;
     $('live').textContent = `${c.p[lang][0]}, ${c.k + 1} ${t.of} ${n}`;
   } else if (ready) $('fill').style.transform = 'translateX(-100%)';

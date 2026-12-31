@@ -136,22 +136,18 @@ html.boot .bar{opacity:0;translate:0 32px}
 .swap>.p{opacity:0;transform:translateY(55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
 html[data-mode=project] .swap>.p{opacity:1;transform:none;filter:none;visibility:visible;transition-delay:.08s,.04s,.08s,0s}
 html[data-mode=project] .swap>.h{opacity:0;transform:translateY(-55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
-/* painel do projeto aberto: "Info" no lugar do nome, sem setas */
-.swap>.i{opacity:0;transform:translateY(55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
-html[data-note] .swap>.i{opacity:1;transform:none;filter:none;visibility:visible;transition-delay:.08s,.04s,.08s,0s}
-html[data-note] .swap>.p{opacity:0;transform:translateY(-55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
+/* painel do projeto aberto: "Info" fica, contador e setas saem */
+html[data-note] .keys>.p{opacity:0;transform:translateY(-55%);filter:blur(3px);visibility:hidden;transition-delay:0s,0s,0s,.3s}
 html[data-note] .fill{opacity:0}
+.name em{transition:opacity .28s,transform .45s var(--out),filter .28s}
+html[data-note] .name em{opacity:0;transform:translateX(-8px);filter:blur(3px)}
 .name{flex:1;text-align:left;padding-left:4px}
 .name .h{overflow:hidden;justify-self:start;height:20px;line-height:20px;white-space:pre}
 .name i{display:inline-block;font-style:normal;text-shadow:0 20px currentColor;transition:transform .5s var(--out);transition-delay:calc(var(--i)*18ms)}
 @media(hover:hover){.name:hover i{transform:translateY(-20px)}}
 .name .p{display:flex;gap:10px;white-space:nowrap}
-/* no hover, o contador vira "Info": avisa que o nome abre o painel */
-.name em{font-style:normal;color:var(--mute);display:grid;height:15px;overflow:hidden}
-.name em>*{grid-area:1/1;transition:transform .5s var(--out)}
-.name em>*+*{transform:translateY(110%)}
-@media(hover:hover){.name:hover em>*{transform:translateY(-110%)}.name:hover em>*+*{transform:none}}
-.name:focus-visible em>*{transform:translateY(-110%)}.name:focus-visible em>*+*{transform:none}
+.name em{font-style:normal;color:var(--mute);line-height:20px}
+.name .label{height:20px;line-height:20px;overflow:hidden}.name .p{align-items:center}
 .keys>*{display:flex}
 .key{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;color:var(--mute);transition:color .25s,background-color .2s,scale .25s var(--out);text-transform:uppercase}
 .key[aria-pressed=true],.keys .p .key{color:var(--ink)}
@@ -232,11 +228,12 @@ html[data-mode=info] .me img{scale:1;transition:scale 1.2s var(--out) .1s}
   </div>
   <div class="note" id="note">
     <section style="--i:0"><h2 id="nt"></h2><p id="nd"></p></section>
-    <section style="--i:1" id="nl"><h2 aria-hidden="true"></h2><a id="na" href="#" target="_blank" rel="noopener noreferrer"><span class="ext"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 9.5l7-7M4 2.5h5.5V8"/></svg></span><span data-t="live">Live site</span></a></section>
+    <section style="--i:1"><h2 data-t="role">Role</h2><p id="nr"></p></section>
+    <section style="--i:2" id="nl"><h2 aria-hidden="true"></h2><a id="na" href="#" target="_blank" rel="noopener noreferrer"><span class="ext"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 9.5l7-7M4 2.5h5.5V8"/></svg></span><span data-t="live">Live site</span></a></section>
   </div>
   <div class="row">
     <div class="fill" id="fill"></div>
-    <button class="name swap" id="name"><span class="h" id="wm"></span><span class="p"><span id="bt"></span><em><span id="bn"></span><span data-t="info">Info</span></em></span><span class="i" data-t="info">Info</span></button>
+    <button class="name swap" id="name"><span class="h" id="wm"></span><span class="p"><span class="label"><i style="--i:0">I</i><i style="--i:1">n</i><i style="--i:2">f</i><i style="--i:3">o</i></span><em id="bn"></em></span></button>
     <div class="keys swap">
       <div class="h"><button class="key" id="pt" aria-label="Português">PT</button><button class="key" id="en" aria-label="English">EN</button></div>
       <div class="p">
@@ -248,7 +245,7 @@ html[data-mode=info] .me img{scale:1;transition:scale 1.2s var(--out) .1s}
   </div>
 </nav>
 <noscript><div style="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font:10px/13px monospace;text-transform:uppercase;color:#f2f2f2">João Sena — Product Designer, São Paulo. Designer with 8+ years of experience in digital product design, working across design consultancies and in-house teams to craft innovative and disruptive products. Enable JavaScript to explore the work.</div></noscript>
-<script src="data.js?v=20261231g"></script>
-<script src="app.js?v=20261231g"></script>
+<script src="data.js?v=20261231h"></script>
+<script src="app.js?v=20261231h"></script>
 </body>
 </html>
