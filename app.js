@@ -155,7 +155,7 @@ const reels = [], stage = $('stage'), ctl = $('ctl'), snd = $('snd'), fsb = $('f
 // sound: o que a pessoa quer (ligado de início) · blocked: o navegador só deixou tocar mudo até o primeiro clique
 let sound = true, blocked = false, eat = 0;
 const audible = () => sound && !blocked;
-for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, free: false, src: false }); }
+for (const c of cards) { const name = REELS[c.p.imgs[0]]; if (name) reels.push(c.reel = { c, name, el: null, tex: null, list: null, q: 0, live: false, ready: false, solid: false, held: false, shown: 0, off: false, box: '', hush: 0, stall: 0, asked: false, want: false, t0: 0, free: false, src: false }); }
 // a melhor versão que o aparelho decodifica por hardware; sem hardware, H.264, a mais leve de decodificar
 const codecs = (async () => {
   if (net.saveData || /2g|3g/.test(net.effectiveType || '')) return ['lite', 'h264'];
@@ -180,6 +180,11 @@ for (const r of reels) {
     if (!r.list || !r.live) return; const lite = r.list.indexOf('lite'); if (el.readyState > 2 || lite <= r.q) return;
     if (r.shown) grab(r); r.q = lite; load(r, el.currentTime);
   }, 2500); });
+  // há navegador que aceita o som e pausa sozinho logo depois, sem dar erro: segue mudo até o primeiro gesto
+  el.addEventListener('pause', () => {
+    const ua = navigator.userActivation;
+    if (r.want && r.live && !el.muted && !document.hidden && performance.now() - r.t0 < 2000 && !(ua && ua.hasBeenActive)) hushed(r);
+  });
   el.addEventListener('webkitendfullscreen', () => { if (r.live) play(r); }); // o iPhone pausa ao sair do player dele
   stage.prepend(el);
 }
@@ -192,15 +197,15 @@ function load(r, at = 0) {
 function play(r, asked) {
   const el = r.el; if (asked) r.asked = true;
   if (!r.list || (calm.matches && !r.asked)) return; // movimento reduzido: só toca se pedirem
-  blocked = false; el.muted = !sound; if (sound) { if (el.paused) el.volume = 0; ramp(r, 1, 600); }
+  r.want = true; r.t0 = performance.now(); blocked = false; el.muted = !sound; if (sound) { if (el.paused) el.volume = 0; ramp(r, 1, 600); }
   const p = el.play(); ui();
   if (p) p.catch(e => { // som automático recusado: começa mudo e liga no primeiro clique, toque ou tecla
-    if (e.name !== 'NotAllowedError' || el.muted) return;
-    r.hush++; blocked = true; el.muted = true; ui(); if (r.live) el.play().catch(() => {});
+    if (e.name === 'NotAllowedError' && !el.muted) hushed(r);
   });
 }
+function hushed(r) { r.hush++; blocked = true; r.el.muted = true; ui(); if (r.live) r.el.play().catch(() => {}); }
 function gesture() {
-  for (const r of reels) if (!r.free) { r.free = true; if (r.el.paused) { r.el.play().catch(() => {}); r.el.pause(); } } // o Safari libera o som por elemento, e só dentro de um gesto
+  for (const r of reels) if (!r.free) { r.free = true; if (r.el.paused && !r.live) { r.el.play().catch(() => {}); r.el.pause(); } } // o Safari libera o som por elemento, e só dentro de um gesto
   const r = reelOpen(); if (blocked && r && r.live) { eat = performance.now(); play(r, true); }
 }
 for (const e of ['mousedown', 'touchend', 'keydown']) document.addEventListener(e, gesture, { capture: true, passive: true });
@@ -211,7 +216,7 @@ function ramp(r, v, ms, done) {
   f();
 }
 const reelOpen = () => { const c = cards[cur]; return mode === 'project' && c && c.reel && c.k === 0 && !c.hk ? c.reel : null; };
-function pause(r) { if (sound && !document.hidden) ramp(r, 0, 180, () => r.el.pause()); else { r.hush++; r.el.pause(); } }
+function pause(r) { r.want = false; if (sound && !document.hidden) ramp(r, 0, 180, () => r.el.pause()); else { r.hush++; r.el.pause(); } }
 // ao abrir um projeto com vídeo: baixa e volta ao começo; ele toca quando a capa pousa (reelFrame)
 function cue(c) {
   const r = c.reel; if (!r) return; mount(r);
