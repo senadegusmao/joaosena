@@ -371,11 +371,11 @@ function frame(now) {
 
   layoutThumbs(); for (const c of cards) pose(c);
   if (reelFrame(now)) live = true;
-  const g = Math.max(open.x, info.x), bg = 13 / 255 * open.x;
+  const g = info.x * (1 - open.x), bg = 13 / 255 * open.x; // projeto aberto: fundo liso, #0D0D0D
   gl.clearColor(bg, bg, bg, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform2f(U.F, 2 * P / W, 2 * P / H);
 
-  // fundo desfocado: texturas já borradas que surgem no lugar de cada imagem
+  // fundo desfocado, só no menu da home: texturas já borradas que surgem no lugar de cada imagem
   if (g > .003) {
     gl.uniform1i(U.G, 1); gl.uniform2f(U.K, 1, 1); gl.uniform1f(U.Y, 0);
     for (const c of far) if (c.ghost) {
@@ -530,7 +530,8 @@ addEventListener('wheel', e => {
 
 /* ---------- projeto ---------- */
 const url = id => { try { history[location.hash ? 'replaceState' : 'pushState'](null, '', '#' + id); } catch {} };
-function setMode(m) { mode = m; root.dataset.mode = m; if (m !== 'project') hot(false); ui(); }
+function setMode(m) {
+  document.querySelector('meta[name=theme-color]').content = m === 'project' ? '#0D0D0D' : '#000000'; mode = m; root.dataset.mode = m; if (m !== 'project') hot(false); ui(); }
 function leave(c) { c.hk = c.k; set(c.pos, 0); c.k = 0; }
 
 function openP(i, quiet) {
